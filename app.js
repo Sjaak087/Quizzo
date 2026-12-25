@@ -1,6 +1,6 @@
 /* QUIZZO V80: exact V67 images embedded in this file to eliminate GitHub Pages 404s. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=120;
+const QUIZZO_BUILD_VERSION=121;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -277,7 +277,7 @@ function avatarChoiceMarkup(){
     if(!ADM && SITE_CFG?.avatars?.[i]?.online!==true)continue;
     if(avatarPickerSearch&&!String(a.name||"").toLowerCase().includes(avatarPickerSearch.toLowerCase()))continue;
     const badge=avatarBadge(i);
-    items.push(`<button class="avatar-option ${i===avatarDraft.avatar?'selected':''}" data-a="pickAvatar" data-index="${i}" aria-label="${esc(a.name||`Avatar ${i+1}`)}"><span class="avatar-option-art avatar-character-preview">${avatarMarkup({avatar:i},112)}${badge}</span><strong>${esc(a.name||`Avatar ${i+1}`)}</strong><small>${a.kind==='human'?'Menselijk':a.kind==='snowman'?'Sneeuwpop':a.kind==='skeleton'?'Skelet':'Dier'}</small></button>`);
+    items.push(`<button class="avatar-option ${i===avatarDraft.avatar?'selected':''}" data-a="pickAvatar" data-index="${i}" aria-label="${esc(a.name||`Avatar ${i+1}`)}"><span class="avatar-option-art avatar-character-preview">${avatarMarkup({avatar:i},112)}${badge}</span><strong>${esc(a.name||`Avatar ${i+1}`)}</strong><small>${a.kind==='human'?'Menselijk':a.kind==='snowman'?'Sneeuwpop':a.kind==='skeleton'?'Skelet':a.kind==='kerst'?'Kerst':'Dier'}</small></button>`);
   }
   return items.join("");
 }
@@ -287,7 +287,7 @@ function openAvatarPicker(initial,done,title="Kies je avatar"){
   const m=document.createElement('div');m.className='avatar-modal avatar-modal-full';
   const currentBadge=avatarBadge(avatarDraft.avatar);
   m.innerHTML=`<div class="avatar-picker-screen">
-    <header class="avatar-picker-top"><div class="avatar-top-brand"><span class="avatar-top-icon">🐾</span><div><span class="eyebrow">QUIZZO</span><h1>${esc(title)}</h1><p>Kies één van de 25 personages.</p></div></div><div class="avatar-top-actions"><span class="avatar-phone-badge">📱 Telefoon ondersteund</span><button class="avatar-close-btn" data-a="closeAvatarPicker" aria-label="Sluiten">×</button></div></header>
+    <header class="avatar-picker-top"><div class="avatar-top-brand"><span class="avatar-top-icon">🐾</span><div><span class="eyebrow">QUIZZO</span><h1>${esc(title)}</h1><p>Kies je favoriete personage.</p></div></div><div class="avatar-top-actions"><span class="avatar-phone-badge">📱 Telefoon ondersteund</span><button class="avatar-close-btn" data-a="closeAvatarPicker" aria-label="Sluiten">×</button></div></header>
     <main class="avatar-picker-main"><section class="avatar-showcase-panel"><div class="showcase-label">JOUW PERSONAGE</div><div class="showcase-stage" id="avatarLive"><div class="showcase-badge" id="avatarLiveBadge">${currentBadge}</div>${avatarMarkup(avatarDraft,275)}</div><div class="showcase-name"><strong id="avatarLiveName">${esc(AVATAR_NAMES[avatarDraft.avatar]||'Avatar')}</strong><span>Dierlijk of speciaal personage</span></div><div class="showcase-tip">Je personage wordt gebruikt in de lobby, naast je naam, op het leaderboard en op het podium.</div></section>
       <section class="avatar-catalog-panel"><div class="catalog-toolbar"><div class="avatar-tabs"><button class="avatar-tab active">🐾 Personages <b>${AVATAR_COUNT}</b></button></div><label class="avatar-search">⌕<input id="avatarSearch" placeholder="Zoek op naam..." value="${esc(avatarPickerSearch)}"></label></div><div class="catalog-scroll"><div class="catalog-heading"><div><span class="eyebrow">PERSONAGES</span><h2>Kies je personage</h2></div><span class="catalog-count">${AVATAR_COUNT} beschikbaar</span></div><div class="avatar-catalog-grid show-avatars">${avatarChoiceMarkup()}</div></div></section></main>
     <footer class="avatar-picker-bottom"><div class="selection-status"><span>GESELECTEERD</span><strong id="avatarSelectedName">${esc(AVATAR_NAMES[avatarDraft.avatar]||'Avatar')}</strong></div><div class="avatar-bottom-actions"><button class="btn w" data-a="closeAvatarPicker">Annuleren</button><button class="btn g avatar-ready" data-a="avatarDone">✓ Klaar</button></div></footer>
@@ -865,7 +865,8 @@ const SITE_DEFAULT={
   avatars:{},
   questionTypes:{quiz:{online:false,new:false},tf:{online:false,new:false},dia:{online:false,new:false},typing:{online:false,new:false},slider:{online:false,new:false}},
   gameTypes:{solo:{online:false,new:false},multiplayer:{online:false,new:false}},
-  quizAccess:{}
+  quizAccess:{},
+  seasons:{}
 };
 let SITE_CFG=JSON.parse(JSON.stringify(SITE_DEFAULT));
 const pad=n=>String(n).padStart(2,"0"),fd=d=>String(d).split("-").reverse().join("-");
@@ -875,7 +876,7 @@ const deepSiteMerge=(base,val)=>{
   const merge=(a,b)=>{if(!b||typeof b!=="object")return a;Object.entries(b).forEach(([k,v])=>{if(v&&typeof v==="object"&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==="object"?a[k]:{},v);else a[k]=v});return a};
   return merge(out,val||{});
 };
-async function loadSiteConfig(){try{SITE_CFG=deepSiteMerge(SITE_DEFAULT,(await get(ref(db,"siteSettings"))).val()||{});}catch(_){SITE_CFG=JSON.parse(JSON.stringify(SITE_DEFAULT))}return SITE_CFG}
+async function loadSiteConfig(){try{SITE_CFG=deepSiteMerge(SITE_DEFAULT,(await get(ref(db,"siteSettings"))).val()||{});}catch(_){SITE_CFG=JSON.parse(JSON.stringify(SITE_DEFAULT))}window.quizzoDecorate?.(SITE_CFG.seasons);return SITE_CFG}
 function typeOnline(type){return !!ADM || SITE_CFG.questionTypes?.[type]?.online===true}
 function gameOnline(mode){return !!ADM || SITE_CFG.gameTypes?.[mode]?.online===true}
 function quizAllowed(owner,id){const v=SITE_CFG.quizAccess?.[owner]?.[id];return v!==false}
@@ -917,7 +918,7 @@ async function renderBeheer(){
  const qtypes=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`questionTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  const games=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`gameTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  let quizPerm="";try{const all=(await get(ref(db,"quizzes"))).val()||{};const rows=[];Object.entries(all).forEach(([owner,qs])=>Object.entries(qs||{}).forEach(([id,q])=>{if(q&&typeof q==="object")rows.push({owner,id,q})}));rows.sort((a,b)=>(a.q.title||"").localeCompare(b.q.title||""));quizPerm=rows.map(x=>{const ok=quizAllowed(x.owner,x.id);return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">🌍</div><div><b>${esc(x.q.title||"Naamloze quiz")}</b><small>${esc(x.q.creatorName||x.owner)} · ${arr(x.q.questions).length} onderdelen</small></div></div>${settingSwitch(`quizAccess.${x.owner}.${x.id}`,ok,"Online toegestaan")}</div>`}).join("")||`<div class="admin-empty">Nog geen quizzen gevonden.</div>`}catch(e){quizPerm=`<div class="admin-empty">Quizzen konden niet worden geladen.</div>`}
- c.innerHTML=`<div class="beheer-intro"><span class="eyebrow">BEHEER</span><h2>Alles wat spelers kunnen gebruiken</h2><p>Nieuwe onderdelen staan standaard offline. Zet ze hier bewust online.</p></div><div class="beheer-subtabs"><button class="beheer-subtab active" data-a="beheerSub" data-sub="avatars">👤 Poppetjes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="questions">❓ Vraagtypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="games">🎮 Speltypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="quizzes">🌍 Quiztoestemming</button></div><div id="beheerSubPanel"></div>`;
+ c.innerHTML=`<div class="beheer-intro"><span class="eyebrow">BEHEER</span><h2>Alles wat spelers kunnen gebruiken</h2><p>Nieuwe onderdelen staan standaard offline. Zet ze hier bewust online.</p></div><div class="beheer-subtabs"><button class="beheer-subtab active" data-a="beheerSub" data-sub="avatars">👤 Poppetjes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="questions">❓ Vraagtypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="games">🎮 Speltypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="quizzes">🌍 Quiztoestemming</button><button class="beheer-subtab" data-a="beheerSub" data-sub="seasons">🎄 Decoratie</button></div><div id="beheerSubPanel"></div>`;
  renderBeheerSub("avatars",{avatarCards,qtypes,games,quizPerm});
 }
 let beheerSub="avatars";
@@ -1021,6 +1022,7 @@ act.adminTab=async d=>{if(!ADM)return;adminTab=d.tab;renderAdminTabs();if(adminT
 act.beheerSub=async d=>{if(!ADM)return;await renderBeheer();beheerSub=d.sub;document.querySelectorAll(".beheer-subtab").forEach(b=>b.classList.toggle("active",b.dataset.sub===beheerSub));/* renderBeheer already rebuilt the content; rebuild requested tab from fresh config */
  const panel=$("#beheerSubPanel");if(!panel)return;const fake={};await renderBeheerSubFresh(beheerSub)};
 async function renderBeheerSubFresh(sub){await loadSiteConfig();const c=$("#beheerSubPanel");if(!c)return;const av=QUIZZO_AVATAR_CATALOG.avatars||[];const make=(path,val,label)=>settingSwitch(path,val,label);let html="";
+ if(sub==="seasons"){html=Object.entries(window.QUIZZO_SEASONS||{}).map(([k,m])=>`<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${m.icon}</div><div><b>${esc(m.name)}</b></div></div><div class="admin-control-actions">${make(`seasons.${k}.online`,SITE_CFG.seasons?.[k]?.online===true,"Decoratie")}</div></div>`).join("");c.innerHTML=`<section class="admin-card"><div class="admin-card-head"><div><h3>Feestdagen en seizoenen</h3><p>Zet de decoratie voor iedereen aan of uit.</p></div></div><div class="admin-control-list">${html}</div></section>`;return}
  if(sub==="avatars")html=av.map((x,i)=>{const s=SITE_CFG.avatars?.[i]||{};return `<div class="admin-control-card"><div class="admin-control-main">${avatarMarkup({avatar:i},64)}<div><b>${i+1}. ${esc(x.name||AVATAR_NAMES[i]||"Avatar")}</b><small>${s.online===true?"Beschikbaar voor spelers":"Niet beschikbaar voor spelers"}</small></div></div><div class="admin-control-actions">${make(`avatars.${i}.online`,s.online===true,"Beschikbaar")} ${make(`avatars.${i}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="questions")html=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`questionTypes.${k}.online`,s.online===true,"Online")} ${make(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="games")html=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`gameTypes.${k}.online`,s.online===true,"Online")} ${make(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
@@ -1084,6 +1086,9 @@ try{
 }catch(e){
   console.warn("Quizzo server-time offset unavailable",e);
 }
+
+// Decoratie direct bijwerken zodra de beheerder iets aan- of uitzet.
+try{onValue(ref(db,"siteSettings/seasons"),snap=>window.quizzoDecorate?.(snap.val()||{}))}catch(_){}
 
 // Start only after every action handler has been registered.
 queueMicrotask(async()=>{
