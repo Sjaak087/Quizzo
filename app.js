@@ -1,6 +1,6 @@
 /* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=131;
+const QUIZZO_BUILD_VERSION=133;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
