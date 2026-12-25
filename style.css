@@ -1633,3 +1633,34 @@ body.theme-classic #season-decor:after{content:"◆";position:absolute;right:8%;
  .quiz-answer-editor-head .btn{width:100%;}
  .quiz-question-editor .opts{flex-direction:column;}
 }
+
+/* Quizzo v134: compact answer-option remove controls.
+   Override the more-specific .card .btn width:100% rule. */
+.quiz-question-editor .ans .quiz-answer-remove {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 30px !important;
+  width: 30px !important;
+  min-width: 30px !important;
+  max-width: 30px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  max-height: 30px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+  font-size: 17px !important;
+  box-sizing: border-box !important;
+}
+@media (max-width: 700px) {
+  .quiz-question-editor .ans .quiz-answer-remove {
+    flex-basis: 28px !important;
+    width: 28px !important;
+    min-width: 28px !important;
+    max-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    font-size: 16px !important;
+  }
+}
