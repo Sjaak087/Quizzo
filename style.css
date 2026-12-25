@@ -1236,3 +1236,51 @@ body.theme-classic .decor-scene{display:block}
 body.theme-classic #season-decor:before{content:"▲";position:absolute;left:6%;top:24%;font-size:110px;color:#fff;opacity:.08;transform:rotate(-18deg)}
 body.theme-classic #season-decor:after{content:"◆";position:absolute;right:8%;top:30%;font-size:130px;color:#fff;opacity:.08}
 .decor-lights{top:58px}
+
+
+/* ---- Aanduider: kaarteditor en geografische vraagweergave ---- */
+.type-option.orange{background:linear-gradient(145deg,#b84a08,#f08c32)}
+.aanduider-art{font-size:68px;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.32),rgba(255,255,255,.08))}
+.type-badge.aanduider{background:linear-gradient(135deg,#d76b17,#a83d13)}
+.aanduider-editor{max-width:1120px;margin:0 auto;padding:clamp(18px,3vw,34px);}
+.aanduider-editor .qbig{width:100%;box-sizing:border-box;margin-bottom:16px}
+.aanduider-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:8px 0 20px}
+.aanduider-settings label{display:grid;gap:7px;font-weight:800;color:var(--ink)}
+.aanduider-settings input,.aanduider-settings select{width:100%;box-sizing:border-box;min-height:48px;border:2px solid #ded8eb;border-radius:12px;padding:10px 12px;font:700 16px Montserrat,system-ui,sans-serif;background:#fff;color:#30214d}
+.aanduider-map-card{padding:18px;border-radius:18px;background:rgba(95,67,160,.07);border:1px solid rgba(95,67,160,.14)}
+.aanduider-map-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:13px;color:var(--ink)}
+.aanduider-map-head>div{display:grid;gap:5px}.aanduider-map-head b{font-size:18px}.aanduider-map-head small{font-size:13px;line-height:1.45;color:var(--muted,#756d85);font-weight:600;max-width:650px}
+.aanduider-point-count{white-space:nowrap;padding:7px 10px;border-radius:999px;background:#fff;color:#67518c;font-size:12px;font-weight:900}
+.aanduider-map{width:100%;height:440px;background:#dce7ed;border-radius:15px;overflow:hidden;isolation:isolate;z-index:0}
+.aanduider-map.editor-map{height:min(58vh,550px);min-height:340px}
+.aanduider-map.game-map{height:min(58vh,620px);min-height:320px;max-width:1100px;margin:16px auto}
+.aanduider-map.player-map{height:clamp(340px,54vh,590px);width:min(1100px,96%)}
+.aanduider-map.reveal-map{height:min(60vh,650px)}
+.aanduider-map-error{height:100%;display:grid;place-items:center;padding:24px;text-align:center;color:#573c76;font-weight:800;background:#f4effa}
+.aanduider-map-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.aanduider-map-actions .btn{min-height:44px}
+.aanduider-map-help,.aanduider-selection-hint{margin:12px 0 0;text-align:center;color:var(--muted,#756d85);font-size:13px;font-weight:700;line-height:1.5}
+.aanduider-editor .opts{margin-top:18px}
+.aanduider-player{min-height:100dvh!important;width:100vw!important;max-width:none!important;margin:0!important;box-sizing:border-box;display:flex!important;flex-direction:column;justify-content:center;align-items:stretch;padding:clamp(16px,3vw,38px)!important}
+.aanduider-player .typing-question{width:min(1100px,96%);margin:0 auto 10px}
+.aanduider-player .typing-question h1{font-size:clamp(28px,5vw,58px)}
+.aanduider-player .hbar,.aanduider-player .tbar{width:min(1100px,96%);margin-left:auto;margin-right:auto}
+.aanduider-submit{width:min(1100px,96%);margin:12px auto 0;min-height:58px;font-size:18px}
+.aanduider-submit:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}
+.aanduider-host-map-wrap{width:min(1100px,96%);margin:16px auto;text-align:center;font-weight:900;color:var(--ink)}
+.aanduider-host-map-wrap .game-map{height:min(48vh,500px)}
+.aanduider-reveal-stage{width:100%;max-width:1200px}
+.aanduider-reveal-legend{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;font-size:13px;font-weight:800;margin:0 auto 12px}
+.aanduider-reveal-legend span{display:inline-flex;align-items:center;gap:7px}
+.aanduider-reveal-legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.aanduider-reveal-legend .correct-dot{background:#20c985}.aanduider-reveal-legend .player-good-dot{background:#16a66c}.aanduider-reveal-legend .player-bad-dot{background:#e04b59}
+.aanduider-reveal-list{display:grid;gap:8px;width:min(900px,96%);margin:14px auto 20px}
+.aanduider-reveal-row{display:grid;grid-template-columns:1fr 1.4fr auto;align-items:center;gap:12px;padding:12px 15px;border-radius:12px;background:rgba(120,100,160,.1);text-align:left}
+.aanduider-reveal-row strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.countdown-title{text-align:center}
+.countdown-title .countdown-main-title{display:block}
+.countdown-type-subtitle{display:block;margin:14px 0 0;font-size:clamp(13px,1.7vw,18px);font-weight:1000;letter-spacing:.13em;text-transform:uppercase;color:#7652a6;line-height:1.2}
+.dia-intro-card .countdown-type-subtitle{padding-top:2px;margin:0 0 12px}
+@media(max-width:700px){
+ .aanduider-editor{padding:16px 12px}.aanduider-settings{grid-template-columns:1fr}.aanduider-map-card{padding:12px}.aanduider-map-head{flex-direction:column}.aanduider-point-count{white-space:normal}.aanduider-map,.aanduider-map.editor-map{height:390px;min-height:320px}.aanduider-map.game-map{height:48vh;min-height:300px}.aanduider-map.player-map{height:48vh;min-height:300px;width:100%}.aanduider-map-actions{display:grid;grid-template-columns:1fr}.aanduider-map-actions .btn{width:100%}.aanduider-reveal-row{grid-template-columns:1fr auto}.aanduider-reveal-row span{grid-column:1/-1;grid-row:2}.aanduider-player{padding:12px!important}.aanduider-player .typing-question{width:100%}.aanduider-player .hbar,.aanduider-player .tbar{width:100%}.aanduider-submit{width:100%}
+}

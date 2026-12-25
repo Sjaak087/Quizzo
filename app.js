@@ -1,6 +1,6 @@
-/* QUIZZO V80: exact V67 images embedded in this file to eliminate GitHub Pages 404s. */
+/* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=123;
+const QUIZZO_BUILD_VERSION=124;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -34,6 +34,8 @@ const act={};
 let user=null, offset=0, unsub=null, timer=null;
 let G=null, CODE="", HOST=false, busy=false, lastKey="";
 let scoreSnapshot={}, rankSnapshot={}, boardAnim=null, lastPaintState="";
+let editorLeafletMap=null, editorMapDraft=[], editorMapDrawing=false, editorMapTargetLayer=null, editorMapDraftLine=null, editorMapDraftFill=null;
+let gameLeafletMap=null, gameMapMarker=null, gameMapSelection=null, gameMapRoundKey="";
 let Q=null, QID=null, ADMIN_EDIT=null, joinCode=null, SEL=-1, tab="join", mode="login";
 
 // Gasten (zonder account) krijgen een eigen speler-ID zodat ze kunnen meespelen.
@@ -70,6 +72,8 @@ function cleanup(){
   rankSnapshot={};
   boardAnim=null;
   lastPaintState="";
+  try{editorLeafletMap?.remove();}catch(_){} editorLeafletMap=null; editorMapDraft=[]; editorMapDrawing=false;
+  try{gameLeafletMap?.remove();}catch(_){} gameLeafletMap=null; gameMapMarker=null; gameMapSelection=null; gameMapRoundKey="";
 }
 const THEMES={
  classic:{name:"Quizzo Klassiek",icon:"🎉"},
@@ -471,6 +475,7 @@ function publicQuestionHtml(q,i){
   return '<article class="preview-q preview-dia"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type dia">🖼️ DIA</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Dia')+'</h3><p>'+esc(q.info||'')+'</p><div class="preview-no-points">Geen vraag • geen punten</div></article>';
  }
  if(q.type==='slider'){const si=sliderInfo(q);return '<article class="preview-q preview-slider"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">↔️ SCHUIFREGELAAR</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Schuifvraag')+'</h3><p>'+esc(String(q.start||1))+' → '+esc(String(q.end||100))+'</p><div class="preview-points">Max. 1000 punten · vooral gebaseerd op hoe dicht je bij het juiste getal zit</div></article>';}
+ if(q.type==='aanduider'){const mapName=AANDUIDER_MAPS[q.mapKey]?.label||"kaart";return '<article class="preview-q preview-aanduider"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">🎯 AANDUIDER</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Wijs de locatie aan')+'</h3><p>Kaart: '+esc(mapName)+' · spelers wijzen een locatie aan op de kaart</p><div class="preview-points">1000 punten bij een aanwijzing binnen het omlijnde gebied</div></article>';}
  if(q.type==='typing'){
   const good=arr(q.a).filter(x=>String(x??'').trim()).map((a,j)=>'<div class="preview-answer-row"><span>'+(j+1)+'</span>'+esc(a)+'</div>').join('');
   return '<article class="preview-q preview-typing"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">⌨️ TYPEN</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Typvraag')+'</h3><div class="preview-answer-label">Goede antwoorden</div><div class="preview-answer-list">'+(good||'<div class="preview-empty">Geen antwoorden ingesteld</div>')+'</div><div class="preview-points">'+doubleText+'max. 1000 punten · aftrek op milliseconde</div></article>';
@@ -512,7 +517,7 @@ act.play=async d=>{
 };
 
 /* ---------- Editor ---------- */
-const newQ=(type="quiz")=>type==="tf"?{type:"tf",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["Waar","Niet waar"],correct:-1}:type==="dia"?{type:"dia",text:"",info:"",time:10,points:1000,doublePoints:false,leaderboard:true,a:[],correct:-1}:type==="typing"?{type:"typing",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:[""],correct:-1}:type==="slider"?{type:"slider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],start:1,end:100,correctValue:50,correctStep:-1}:{type:"quiz",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["","","",""],correct:-1};
+const newQ=(type="quiz")=>type==="aanduider"?{type:"aanduider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],mapKey:"netherlands",targetPolygon:[]}:type==="tf"?{type:"tf",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["Waar","Niet waar"],correct:-1}:type==="dia"?{type:"dia",text:"",info:"",time:10,points:1000,doublePoints:false,leaderboard:true,a:[],correct:-1}:type==="typing"?{type:"typing",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:[""],correct:-1}:type==="slider"?{type:"slider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],start:1,end:100,correctValue:50,correctStep:-1}:{type:"quiz",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["","","",""],correct:-1};
 const niceSliderStep=v=>{const n=Math.max(1,Number(v)||1);const p=10**Math.floor(Math.log10(n));const base=n/p;const m=base<=1?1:base<=2?2:base<=5?5:10;return Math.max(1,Math.round(m*p))};
 const sliderNiceCandidates=()=>{const out=[];for(let e=0;e<=15;e++){const p=10**e;out.push(p,2*p,5*p)}return [...new Set(out)].sort((a,b)=>b-a)};
 const sliderInfo=q=>{
@@ -543,8 +548,131 @@ const sliderPositionPercent=(q,value)=>{
  if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||!Number.isFinite(v))return 0;
  return Math.max(0,Math.min(100,((v-start)/(end-start))*100));
 };
-const normalizeQuestion=q=>{const base={...q,a:q.type==="dia"||q.type==="slider"?[]:arr(q.a),info:q.info||"",time:Number.isInteger(q.time)?q.time:20,points:1000,doublePoints:q.type==="dia"?false:!!q.doublePoints,leaderboard:q.leaderboard!==false};if(q.type!=="slider")return base;const start=Number.isFinite(Number(q.start))&&Number(q.start)>=1?Math.floor(Number(q.start)):1;const end=Number.isFinite(Number(q.end))&&Number(q.end)>=start?Math.floor(Number(q.end)):Math.max(start,100);const correct=Number.isFinite(Number(q.correctValue))?Number(q.correctValue):50;return {...base,start,end,correctValue:Math.max(start,Math.min(end,correct)),toleranceSteps:sliderToleranceSteps(q),correctStep:Number.isInteger(q.correctStep)?q.correctStep:-1}};
-const qOk=q=>q.type==="dia"?q.text.trim()&&q.info.trim()&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="typing"?q.text.trim()&&q.a.some(x=>x.trim())&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="slider"?q.text.trim()&&Number.isInteger(Number(q.start))&&Number.isInteger(Number(q.end))&&Number(q.start)>=1&&Number(q.end)>=Number(q.start)&&Number(q.end)<=Number.MAX_SAFE_INTEGER&&Number.isFinite(Number(q.correctValue))&&Number(q.correctValue)>=Number(q.start)&&Number(q.correctValue)<=Number(q.end)&&sliderInfo(q).count>=2&&q.time>=10&&q.time<=120&&Number.isInteger(q.time):q.text.trim()&&q.a.every(x=>x.trim())&&q.correct>=0&&q.time>=5&&q.time<=120&&Number.isInteger(q.time);
+
+// Kaarten voor het vraagtype Aanduider. De kaarttegels komen van OpenStreetMap.
+const AANDUIDER_MAPS={
+ netherlands:{label:"Nederland",center:[52.15,5.35],zoom:7,minZoom:6},
+ world:{label:"Wereld",center:[20,0],zoom:2,minZoom:2},
+ europe:{label:"Europa",center:[52,17],zoom:4,minZoom:3},
+ africa:{label:"Afrika",center:[1,20],zoom:3,minZoom:2},
+ asia:{label:"Azië",center:[34,92],zoom:3,minZoom:2},
+ northAmerica:{label:"Noord-Amerika",center:[43,-102],zoom:3,minZoom:2},
+ southAmerica:{label:"Zuid-Amerika",center:[-15,-60],zoom:3,minZoom:2},
+ oceania:{label:"Oceanië",center:[-23,137],zoom:3,minZoom:2}
+};
+const aanduiderMapOptions=selected=>Object.entries(AANDUIDER_MAPS).map(([key,map])=>`<option value="${key}" ${selected===key?"selected":""}>${esc(map.label)}</option>`).join("");
+const cleanPolygon=polygon=>arr(polygon).map(point=>Array.isArray(point)?[Number(point[0]),Number(point[1])]:[Number(point?.lat),Number(point?.lng)]).filter(point=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
+function validAanduiderPolygon(polygon){
+ const points=cleanPolygon(polygon),unique=new Set(points.map(point=>`${point[0].toFixed(7)},${point[1].toFixed(7)}`));
+ if(unique.size<3)return false;
+ let area=0;for(let i=0,j=points.length-1;i<points.length;j=i++)area+=points[j][1]*points[i][0]-points[i][1]*points[j][0];
+ return Math.abs(area)>1e-10;
+}
+function pointOnSegment(x,y,x1,y1,x2,y2){
+ const cross=(x-x1)*(y2-y1)-(y-y1)*(x2-x1);
+ if(Math.abs(cross)>1e-8)return false;
+ return x>=Math.min(x1,x2)-1e-8&&x<=Math.max(x1,x2)+1e-8&&y>=Math.min(y1,y2)-1e-8&&y<=Math.max(y1,y2)+1e-8;
+}
+function pointInPolygon(point,polygon){
+ const pts=cleanPolygon(polygon),x=Number(point?.lng),y=Number(point?.lat);
+ if(pts.length<3||!Number.isFinite(x)||!Number.isFinite(y))return false;
+ let inside=false;
+ for(let i=0,j=pts.length-1;i<pts.length;j=i++){
+  const [yi,xi]=pts[i],[yj,xj]=pts[j];
+  if(pointOnSegment(x,y,xi,yi,xj,yj))return true;
+  const crosses=((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi);
+  if(crosses)inside=!inside;
+ }
+ return inside;
+}
+function makeAanduiderMap(elementId,mapKey,options={}){
+ const el=document.getElementById(elementId);
+ if(!el)return null;
+ if(!window.L){el.innerHTML='<div class="aanduider-map-error">De kaart kon niet laden. Controleer je internetverbinding en laad de pagina opnieuw.</div>';return null;}
+ const config=AANDUIDER_MAPS[mapKey]||AANDUIDER_MAPS.netherlands;
+ const map=window.L.map(el,{scrollWheelZoom:false,zoomControl:options.zoomControl!==false,attributionControl:true});
+ window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19,minZoom:config.minZoom||2,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a>'
+ }).addTo(map);
+ map.setView(config.center,config.zoom);
+ setTimeout(()=>{try{map.invalidateSize()}catch(_){}},80);
+ return map;
+}
+function removeEditorMapLayers(){
+ if(!editorLeafletMap)return;
+ [editorMapTargetLayer,editorMapDraftLine,editorMapDraftFill].forEach(layer=>{try{if(layer)editorLeafletMap.removeLayer(layer)}catch(_){}});
+ editorMapTargetLayer=editorMapDraftLine=editorMapDraftFill=null;
+}
+function drawEditorMapLayers(){
+ if(!editorLeafletMap||!window.L)return;
+ if(editorMapTargetLayer){editorLeafletMap.removeLayer(editorMapTargetLayer);editorMapTargetLayer=null;}
+ const q=Q?.questions?.[SEL];
+ const target=cleanPolygon(q?.targetPolygon);
+ if(target.length>=3)editorMapTargetLayer=window.L.polygon(target,{color:'#20a56b',weight:4,fillColor:'#20c985',fillOpacity:.2}).addTo(editorLeafletMap);
+ if(editorMapDraftLine){editorLeafletMap.removeLayer(editorMapDraftLine);editorMapDraftLine=null;}
+ if(editorMapDraftFill){editorLeafletMap.removeLayer(editorMapDraftFill);editorMapDraftFill=null;}
+ if(editorMapDraft.length>=2)editorMapDraftLine=window.L.polyline(editorMapDraft,{color:'#ff9d26',weight:4,dashArray:'8 7'}).addTo(editorLeafletMap);
+ if(editorMapDraft.length>=3)editorMapDraftFill=window.L.polygon(editorMapDraft,{color:'#ff9d26',weight:2,fillColor:'#ffca72',fillOpacity:.15,dashArray:'6 5'}).addTo(editorLeafletMap);
+}
+function initAanduiderEditorMap(){
+ const q=Q?.questions?.[SEL];
+ if(!q||q.type!=="aanduider")return;
+ try{editorLeafletMap?.remove()}catch(_){}
+ editorLeafletMap=makeAanduiderMap('aanduiderEditorMap',q.mapKey);
+ editorMapDraft=[];editorMapDrawing=false;
+ if(!editorLeafletMap)return;
+ drawEditorMapLayers();
+ const pts=cleanPolygon(q.targetPolygon);
+ if(pts.length>=3)editorLeafletMap.fitBounds(window.L.latLngBounds(pts).pad(.18));
+ editorLeafletMap.on('click',event=>{
+  if(!editorMapDrawing)return;
+  editorMapDraft.push([event.latlng.lat,event.latlng.lng]);
+  drawEditorMapLayers();
+  const hint=document.getElementById('aanduiderEditorHelp');
+  if(hint)hint.textContent=`${editorMapDraft.length} punten geplaatst. Klik verder langs de rand en kies daarna “Gebied opslaan”.`;
+  const finish=document.querySelector('[data-a="aanduiderFinish"]');if(finish)finish.disabled=editorMapDraft.length<3;
+ });
+}
+function initAanduiderPlayerMap(){
+ const q=G?.quiz?.questions?.[G.q];
+ try{gameLeafletMap?.remove()}catch(_){}gameLeafletMap=null;gameMapMarker=null;
+ gameLeafletMap=makeAanduiderMap('aanduiderPlayerMap',q?.mapKey);
+ if(!gameLeafletMap)return;
+ const placeMarker=point=>{
+  if(gameMapMarker)gameLeafletMap.removeLayer(gameMapMarker);
+  gameMapMarker=window.L.circleMarker([point.lat,point.lng],{radius:10,color:'#fff',weight:3,fillColor:'#7956e8',fillOpacity:1}).addTo(gameLeafletMap);
+ };
+ if(gameMapSelection){placeMarker(gameMapSelection);const submit=document.getElementById('aanduiderSubmit');if(submit)submit.disabled=false;const hint=document.getElementById('aanduiderSelectionHint');if(hint)hint.textContent='Locatie gekozen. Je kunt de marker nog verplaatsen door opnieuw op de kaart te tikken.';}
+ gameLeafletMap.on('click',event=>{
+  gameMapSelection={lat:event.latlng.lat,lng:event.latlng.lng};
+  placeMarker(gameMapSelection);
+  const submit=document.getElementById('aanduiderSubmit');if(submit)submit.disabled=false;
+  const hint=document.getElementById('aanduiderSelectionHint');if(hint)hint.textContent='📍 Locatie gekozen! Tik ergens anders om je marker te verplaatsen.';
+ });
+}
+function initAanduiderReadOnlyMap(elementId,q,players=[]){
+ const map=makeAanduiderMap(elementId,q?.mapKey,{zoomControl:true});
+ if(!map)return;
+ const bounds=[];
+ const target=cleanPolygon(q?.targetPolygon);
+ if(target.length>=3){window.L.polygon(target,{color:'#16a66c',weight:4,fillColor:'#20c985',fillOpacity:.24}).addTo(map);bounds.push(...target);}
+ players.forEach(player=>{
+  const point=player?.aanduiderPoint;
+  if(!point||!Number.isFinite(Number(point.lat))||!Number.isFinite(Number(point.lng)))return;
+  const good=!!player.ok;
+  const marker=window.L.circleMarker([Number(point.lat),Number(point.lng)],{radius:9,color:'#fff',weight:2,fillColor:good?'#16a66c':'#e04b59',fillOpacity:1}).addTo(map);
+  marker.bindTooltip(`${esc(player.name||'Speler')} · ${good?'goed':'buiten het gebied'}`);
+  bounds.push([Number(point.lat),Number(point.lng)]);
+ });
+ if(bounds.length>=2)map.fitBounds(window.L.latLngBounds(bounds).pad(.22));
+}
+const normalizeQuestion=q=>{
+ const base={...q,a:q.type==="dia"||q.type==="slider"||q.type==="aanduider"?[]:arr(q.a),info:q.info||"",time:Number.isInteger(q.time)?q.time:20,points:1000,doublePoints:q.type==="dia"?false:!!q.doublePoints,leaderboard:q.leaderboard!==false};
+ if(q.type==="aanduider")return {...base,mapKey:AANDUIDER_MAPS[q.mapKey]?q.mapKey:"netherlands",targetPolygon:cleanPolygon(q.targetPolygon)};
+ if(q.type!=="slider")return base;
+ const start=Number.isFinite(Number(q.start))&&Number(q.start)>=1?Math.floor(Number(q.start)):1;const end=Number.isFinite(Number(q.end))&&Number(q.end)>=start?Math.floor(Number(q.end)):Math.max(start,100);const correct=Number.isFinite(Number(q.correctValue))?Number(q.correctValue):50;return {...base,start,end,correctValue:Math.max(start,Math.min(end,correct)),toleranceSteps:sliderToleranceSteps(q),correctStep:Number.isInteger(q.correctStep)?q.correctStep:-1}
+};
+const qOk=q=>q.type==="aanduider"?q.text.trim()&&!!AANDUIDER_MAPS[q.mapKey]&&validAanduiderPolygon(q.targetPolygon)&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="dia"?q.text.trim()&&q.info.trim()&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="typing"?q.text.trim()&&q.a.some(x=>x.trim())&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="slider"?q.text.trim()&&Number.isInteger(Number(q.start))&&Number.isInteger(Number(q.end))&&Number(q.start)>=1&&Number(q.end)>=Number(q.start)&&Number(q.end)<=Number.MAX_SAFE_INTEGER&&Number.isFinite(Number(q.correctValue))&&Number(q.correctValue)>=Number(q.start)&&Number(q.correctValue)<=Number(q.end)&&sliderInfo(q).count>=2&&q.time>=10&&q.time<=120&&Number.isInteger(q.time):q.text.trim()&&q.a.every(x=>x.trim())&&q.correct>=0&&q.time>=5&&q.time<=120&&Number.isInteger(q.time);
 const valid=()=>Q.title.trim()&&Q.questions.length&&Q.questions.every(qOk);
 function editorView(){
  applyTheme(Q.theme);
@@ -555,7 +683,7 @@ function side(){
  const total=Q.questions.length;
  const items=[];
  Q.questions.forEach((q,i)=>{
-   const typeLabel=q.type==="tf"?"Waar/niet waar":q.type==="dia"?"Dia":q.type==="typing"?"Typen":q.type==="slider"?"Schuifregelaar":"Quiz";
+   const typeLabel=q.type==="aanduider"?"Aanduider":q.type==="tf"?"Waar/niet waar":q.type==="dia"?"Dia":q.type==="typing"?"Typen":q.type==="slider"?"Schuifregelaar":"Quiz";
    items.push(`<div class="thumb ${i==SEL?"on":""}" data-a="sel" data-i="${i}" draggable="true" data-drag-index="${i}" title="Sleep om de volgorde te veranderen"><div class="drag-handle" aria-hidden="true">⠿</div><small>${i+1} ${typeLabel} ${qOk(q)?"":'<span class="bad">! onvolledig</span>'}</small><div class="tt">${esc(q.text)||"Nieuwe vraag"}${q.doublePoints?'<span class="mini-double">2×</span>':""}</div><button class="x" data-a="dq" data-i="${i}" aria-label="Vraag verwijderen">×</button></div>`);
    if(i<total-1){
      const checked=q.leaderboard!==false;
@@ -568,6 +696,17 @@ function mainQ(){
  const q=Q.questions[SEL];
  if(!q)return $("#main").innerHTML=`<div class="empty"><div class="big-msg">Nog geen vragen</div><p>Voeg je eerste vraag toe.</p><button class="btn b" data-a="newq">+ Vraag toevoegen</button></div>`;
  if(q.type==="dia"){$("#main").innerHTML=`<div class="slide-editor card"><div class="type-badge dia">🖼️ DIA</div><input class="qbig" data-f="text" placeholder="Titel van de dia" value="${esc(q.text)}"><textarea class="qinfo" data-f="info" rows="8" placeholder="Schrijf hier de informatie die je wilt laten zien...">${esc(q.info||"")}</textarea><div class="opts"><label>Duur van de dia (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label></div><div class="slide-preview"><div class="slide-kicker">DIA</div><h2>${esc(q.text)||"Jouw titel"}</h2><p>${esc(q.info)||"Jouw informatie verschijnt hier."}</p></div></div>`;return}
+ if(q.type==="aanduider"){$("#main").innerHTML=`<div class="aanduider-editor card">
+  <div class="type-badge aanduider">🎯 AANDUIDER</div>
+  <input class="qbig" data-f="text" placeholder="Typ hier je vraag, bijvoorbeeld: Waar ligt Limburg?" value="${esc(q.text)}">
+  <div class="aanduider-settings"><label>Kaart kiezen<select data-f="mapKey">${aanduiderMapOptions(q.mapKey)}</select></label><label>Antwoordtijd (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label></div>
+  <section class="aanduider-map-card"><div class="aanduider-map-head"><div><b>✏️ Omlijn het juiste gebied</b><small>Klik op de kaart op meerdere punten langs de rand van het juiste gebied. Gebruik minimaal 3 punten.</small></div><span class="aanduider-point-count">${cleanPolygon(q.targetPolygon).length} punten opgeslagen</span></div>
+   <div id="aanduiderEditorMap" class="aanduider-map editor-map" role="application" aria-label="Kaart om het juiste gebied te tekenen"></div>
+   <div class="aanduider-map-actions"><button class="btn b" data-a="aanduiderDraw">✏️ Gebied tekenen / opnieuw tekenen</button><button class="btn g" data-a="aanduiderFinish" disabled>✓ Gebied opslaan</button><button class="btn w" data-a="aanduiderClear">Wissen</button></div>
+   <p class="aanduider-map-help" id="aanduiderEditorHelp">${cleanPolygon(q.targetPolygon).length>=3?"Het groene gebied is opgeslagen. Je kunt het opnieuw tekenen.":"Kies hierboven een kaart en begin met omlijnen. Klik daarna op ‘Gebied opslaan’."}</p>
+  </section>
+  <div class="opts"><div class="fixed-points"><span>Juiste aanwijzing binnen de groene grens</span><b>1000 punten</b><small>Je krijgt punten wanneer je marker binnen het door jou getekende gebied staat.</small></div><button class="btn ${q.doublePoints?"g":"w"} double-toggle ${q.doublePoints?"active":""}" data-a="double">${q.doublePoints?"✓ ":""}Dubbele punten</button></div>
+ </div>`;initAanduiderEditorMap();return}
  if(q.type==="slider"){const si=sliderInfo(q);const correct=Number.isFinite(Number(q.correctValue))?Number(q.correctValue):sliderCorrectValue(q);$("#main").innerHTML=`<div class="slider-editor"><div class="type-badge slider">↔️ SCHUIFREGELAAR</div><input class="qbig" data-f="text" placeholder="Typ hier je vraag" value="${esc(q.text)}"><div class="slider-settings-grid"><label>Begin nummer<input type="number" min="1" max="9007199254740991" step="1" data-f="start" value="${Number.isFinite(Number(q.start))?q.start:1}"></label><label>Eind nummer<input type="number" min="1" max="9007199254740991" step="1" data-f="end" value="${Number.isFinite(Number(q.end))?q.end:100}"></label><label>Goede range (± stappen)<input type="number" min="0" max="1000" step="1" data-f="toleranceSteps" value="${sliderToleranceSteps(q)}"></label><label>Tijd (10-120 sec)<input type="number" min="10" max="120" data-f="time" value="${q.time}"></label></div><div class="slider-correct-box"><b>Juiste antwoord</b><input class="slider-correct-input" type="number" min="${Number(q.start)||1}" max="${Number(q.end)||100}" step="1" data-f="correctValue" value="${Number.isFinite(correct)?correct:""}" placeholder="Typ het juiste cijfer"><small>Een antwoord is goed binnen het gekozen aantal schuifstappen van het juiste antwoord (0 = alleen exact). De punten dalen naarmate je meer stappen van het juiste antwoord zit.</small></div><div class="opts"><div class="fixed-points"><span>Punten</span><b>1000</b><small>80% op afstand, 20% op tijd.</small></div><button class="btn ${q.doublePoints?"g":"w"} double-toggle ${q.doublePoints?"active":""}" data-a="double">${q.doublePoints?"✓ ":""}Dubbele punten</button></div></div>`;return}
  if(q.type==="typing"){$("#main").innerHTML=`<div class="type-badge typing">⌨️ TYPEN</div><input class="qbig" data-f="text" placeholder="Typ hier je vraag" value="${esc(q.text)}">
  <div class="opts"><label>Tijd om te antwoorden (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label><div class="fixed-points"><span>Vaste punten</span><b>1000</b><small>Maximaal 1000 • daalt per milliseconde</small></div><button class="btn ${q.doublePoints?"g":"w"} double-toggle ${q.doublePoints?"active":""}" data-a="double" title="${q.doublePoints?"Dubbele punten staan aan":"Dubbele punten staan uit"}">${q.doublePoints?"✓ ":""}Dubbele punten</button></div>
@@ -585,7 +724,15 @@ document.addEventListener("input",e=>{const t=e.target,f=t.dataset.f;if(!f||!Q)r
  else if(f=="a")q.a[+t.dataset.i]=t.value;else if(f=="correct")q.correct=+t.dataset.i;else if(f=="start")q.start=Math.max(1,Math.floor(+t.value||0));else if(f=="end")q.end=Math.max(1,Math.floor(+t.value||0));else if(f=="correctStep")q.correctStep=+t.value;else if(f=="tolerance"||f=="toleranceSteps")q.toleranceSteps=t.value===""?10:Math.max(0,Math.min(1000,Math.floor(+t.value||0)));else if(f=="correctValue")q.correctValue=t.value===""?NaN:+t.value;
  side();saveBtn()});
 document.addEventListener("input",e=>{if(e.target?.id==="sliderInput"){const q=G&&QS()[G.q],el=$("#sliderPlayValue");if(el&&q?.type==="slider")el.textContent=String(sliderValue(q,+e.target.value));return}});
-document.addEventListener("change",e=>{const f=e.target?.dataset?.f;if(Q&&f==="correctValue"){Q.questions[SEL].correctValue=e.target.value===""?NaN:+e.target.value;saveBtn();return}if(Q&&f==="correctStep"){Q.questions[SEL].correctStep=+e.target.value;saveBtn();return}if(Q&&(f==="start"||f==="end"||f==="tolerance")&&Q.questions[SEL]?.type==="slider"){const sq=Q.questions[SEL];sq[f]=Math.max(1,Math.floor(+e.target.value||0));if(f==="start"||f==="end"){sq.correctValue=Math.max(Number(sq.start),Math.min(Number(sq.end),Number(sq.correctValue)||Number(sq.start)));}else{sq.toleranceSteps=10;}mainQ();saveBtn();return}
+document.addEventListener("change",e=>{const f=e.target?.dataset?.f;if(Q&&f==="mapKey"&&Q.questions[SEL]?.type==="aanduider"){
+ const q=Q.questions[SEL],key=e.target.value;
+ if(!AANDUIDER_MAPS[key])return;
+ q.mapKey=key;q.targetPolygon=[];editorMapDraft=[];editorMapDrawing=false;
+ if(editorLeafletMap){const cfg=AANDUIDER_MAPS[key];editorLeafletMap.setView(cfg.center,cfg.zoom);removeEditorMapLayers();}
+ const count=document.querySelector('.aanduider-point-count');if(count)count.textContent="0 punten opgeslagen";
+ const hint=document.getElementById('aanduiderEditorHelp');if(hint)hint.textContent="De kaart is gewijzigd. Teken het juiste gebied opnieuw.";
+ saveBtn();return;
+ }if(Q&&f==="correctValue"){Q.questions[SEL].correctValue=e.target.value===""?NaN:+e.target.value;saveBtn();return}if(Q&&f==="correctStep"){Q.questions[SEL].correctStep=+e.target.value;saveBtn();return}if(Q&&(f==="start"||f==="end"||f==="tolerance")&&Q.questions[SEL]?.type==="slider"){const sq=Q.questions[SEL];sq[f]=Math.max(1,Math.floor(+e.target.value||0));if(f==="start"||f==="end"){sq.correctValue=Math.max(Number(sq.start),Math.min(Number(sq.end),Number(sq.correctValue)||Number(sq.start)));}else{sq.toleranceSteps=10;}mainQ();saveBtn();return}
  const cb=e.target.closest?.(".side-leaderboard-between input[type=\"checkbox\"]");
  if(!cb||!Q)return;
  const i=Number(cb.dataset.i);
@@ -641,6 +788,7 @@ if(typeOnline("tf"))grid.append(makeOption("green","addtf","tf",[{text:"✓"},{t
 if(typeOnline("dia"))grid.append(makeOption("purple","adddia","dia","🖼️","dia-art","Dia","Titel + informatie • geen antwoord • geen punten","DIA"));
 if(typeOnline("typing"))grid.append(makeOption("orange","addtyping","typing","⌨️","typing-art","Typen","Speler typt woord of zin • 1000 punten • zoveel goede antwoorden als je wilt","TYPEN"));
 if(typeOnline("slider"))grid.append(makeOption("purple","addslider","slider","↔️","slider-art","Schuifregelaar","Kies een getal op een schaal • automatisch berekende nette stapgrootte • 80% afstand, 20% tijd","SCHUIVEN"));
+if(typeOnline("aanduider"))grid.append(makeOption("orange","addaanduider","aanduider","🎯","aanduider-art","Aanduider","Kies een kaart en omlijn het juiste gebied. Spelers wijzen de locatie aan.","KAART & LOCATIE"));
 if(!grid.children.length){const empty=document.createElement("div");empty.className="type-empty";empty.textContent="Er zijn momenteel geen vraagtypes online.";grid.append(empty)}card.append(head,grid);m.append(card);document.body.append(m)};
 act.closem=()=>document.querySelector(".modal")?.remove();
 const addQ=t=>{act.closem();Q.questions.push(newQ(t));SEL=Q.questions.length-1;side();mainQ();saveBtn()};
@@ -649,6 +797,35 @@ act.addtf=()=>typeOnline("tf")?addQ("tf"):toast("Waar/niet waar staat offline.")
 act.adddia=()=>typeOnline("dia")?addQ("dia"):toast("Dia staat offline.");
 act.addtyping=()=>typeOnline("typing")?addQ("typing"):toast("Typen staat offline.");
 act.addslider=()=>typeOnline("slider")?addQ("slider"):toast("Schuifregelaar staat offline.");
+act.addaanduider=()=>typeOnline("aanduider")?addQ("aanduider"):toast("Aanduider staat offline.");
+act.aanduiderDraw=()=>{
+ if(!editorLeafletMap)return toast("De kaart is nog niet geladen.");
+ editorMapDrawing=true;editorMapDraft=[];
+ if(editorMapDraftLine)editorLeafletMap.removeLayer(editorMapDraftLine);if(editorMapDraftFill)editorLeafletMap.removeLayer(editorMapDraftFill);
+ editorMapDraftLine=editorMapDraftFill=null;
+ const hint=document.getElementById('aanduiderEditorHelp');if(hint)hint.textContent="Teken bezig: klik minimaal 3 punten langs de buitenrand van het gebied.";
+ const finish=document.querySelector('[data-a="aanduiderFinish"]');if(finish)finish.disabled=true;
+ const draw=document.querySelector('[data-a="aanduiderDraw"]');if(draw)draw.textContent="✏️ Gebied opnieuw tekenen";
+};
+act.aanduiderFinish=()=>{
+ if(!Q||!editorMapDrawing)return;
+ if(!validAanduiderPolygon(editorMapDraft))return toast("Teken een gesloten gebied met minimaal 3 verschillende punten.");
+ const q=Q.questions[SEL];q.targetPolygon=editorMapDraft.map(point=>[Number(point[0]),Number(point[1])]);editorMapDraft=[];editorMapDrawing=false;drawEditorMapLayers();
+ const count=document.querySelector('.aanduider-point-count');if(count)count.textContent=`${q.targetPolygon.length} punten opgeslagen`;
+ const hint=document.getElementById('aanduiderEditorHelp');if(hint)hint.textContent="✓ Gebied opgeslagen! Spelers krijgen punten als hun marker binnen de groene lijn staat.";
+ const finish=document.querySelector('[data-a="aanduiderFinish"]');if(finish)finish.disabled=true;
+ const draw=document.querySelector('[data-a="aanduiderDraw"]');if(draw)draw.textContent="✏️ Gebied opnieuw tekenen";
+ side();saveBtn();toast("Het doelgebied is opgeslagen.");
+};
+act.aanduiderClear=()=>{
+ if(!Q||Q.questions[SEL]?.type!=="aanduider")return;
+ Q.questions[SEL].targetPolygon=[];editorMapDraft=[];editorMapDrawing=false;removeEditorMapLayers();
+ const count=document.querySelector('.aanduider-point-count');if(count)count.textContent="0 punten opgeslagen";
+ const hint=document.getElementById('aanduiderEditorHelp');if(hint)hint.textContent="Het gebied is gewist. Teken een nieuw doelgebied.";
+ const finish=document.querySelector('[data-a="aanduiderFinish"]');if(finish)finish.disabled=true;
+ const draw=document.querySelector('[data-a="aanduiderDraw"]');if(draw)draw.textContent="✏️ Gebied tekenen";
+ side();saveBtn();
+};
 act.double=()=>{const q=Q.questions[SEL];if(!q||q.type==="dia")return;q.doublePoints=!q.doublePoints;mainQ();side()};
 act.addtypeanswer=()=>{const q=Q.questions[SEL];if(!q||q.type!=="typing")return;q.a.push("");mainQ();setTimeout(()=>document.querySelector('.typing-answer-row:last-child input')?.focus(),0);saveBtn()};
 act.deltypeanswer=d=>{const q=Q.questions[SEL];if(!q||q.type!=="typing"||q.a.length<=1)return;q.a.splice(+d.i,1);mainQ();saveBtn()};
@@ -719,9 +896,13 @@ async function reveal(){if(busy)return;busy=true;
   const sliderChosen=sliderAnswer?sliderValue(q,+a.v):null;
   const sliderExact=sliderAnswer&&Number(sliderChosen)===Number(sliderCorrectValue(q));
   const sliderGood=sliderAnswer&&sliderInRange(q,sliderChosen);
-  const ok=q.type==="slider"?sliderGood:q.type==="typing"?submitted&&typingCorrect(q,a):submitted&&a.c===q.correct;
-  const earned=q.type==="slider"?(sliderAnswer?sliderScore(q,a):0):(ok?earnedPointsFor(q,Number(a?.t)):0);
+  const aanduiderAnswer=submitted&&q.type==="aanduider"&&Number.isFinite(Number(a?.lat))&&Number.isFinite(Number(a?.lng));
+  const aanduiderPoint=aanduiderAnswer?{lat:Number(a.lat),lng:Number(a.lng)}:null;
+  const aanduiderGood=aanduiderAnswer&&pointInPolygon(aanduiderPoint,q.targetPolygon);
+  const ok=q.type==="aanduider"?!!aanduiderGood:q.type==="slider"?sliderGood:q.type==="typing"?submitted&&typingCorrect(q,a):submitted&&a.c===q.correct;
+  const earned=q.type==="aanduider"?(aanduiderGood?earnedPointsFor(q,Number(a?.t)):0):q.type==="slider"?(sliderAnswer?sliderScore(q,a):0):(ok?earnedPointsFor(q,Number(a?.t)):0);
   u[`players/${p.id}/ok`]=ok;
+  u[`players/${p.id}/aanduiderPoint`]=aanduiderPoint;
   u[`players/${p.id}/sliderExact`]=!!sliderExact;
   u[`players/${p.id}/sliderInRange`]=!!sliderGood;
   u[`players/${p.id}/sliderValue`]=sliderAnswer?sliderChosen:null;
@@ -754,6 +935,7 @@ act.next=()=>{
 act.close=()=>remove(ref(db,"games/"+CODE));
 act.ans=d=>{if(HOST&&G.mode!=="solo")return;if(G.state!="question"||now()>end()||ANS()[playerId()])return;const q=QS()[G.q];if(q.type==="typing")return act.typingSubmit();if(q.type==="slider")return act.sliderSubmit();set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{c:+d.i,t:now()})};
 act.sliderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||QS()[G.q]?.type!=="slider")return;const input=$("#sliderInput");if(input)set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:+input.value,t:now()})};
+act.aanduiderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||QS()[G.q]?.type!=="aanduider")return;if(!gameMapSelection||!Number.isFinite(gameMapSelection.lat)||!Number.isFinite(gameMapSelection.lng))return toast("Tik eerst op de kaart om een locatie te kiezen.");set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{lat:gameMapSelection.lat,lng:gameMapSelection.lng,t:now()})};
 act.typingSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||!isTyping())return;const input=$("#typingInput");const value=input?.value?.trim()||"";if(!value)return toast("Typ eerst een antwoord in.");set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:value,t:now()})};
 document.addEventListener("submit",e=>{if(e.target?.id==="typingForm"){e.preventDefault();act.typingSubmit()}});
 const sorted=()=>P().sort((a,b)=>(b.score||0)-(a.score||0));
@@ -807,28 +989,32 @@ function paint(){
    <div class="slider-reveal-list">${playerRows||`<div class="slider-reveal-empty">Nog geen geldige antwoorden.</div>`}</div>
   </div>`;
  }if(q.type==="typing"){const answered=Object.values(ANS()).filter(a=>a?.v!=null).length;return `<div class="typing-host-panel"><div class="typing-host-icon">⌨️</div><div><h2>${rev?"Goede antwoorden":"Typen"}</h2><p>${rev?q.a.filter(x=>x.trim()).map(x=>`<span class="accepted-chip">${esc(x)}</span>`).join(""):`Spelers typen zelf een woord of zin.`}</p><small>${answered} antwoord${answered===1?"":"en"}</small></div></div>`;}return q.a.map((t,i)=>{const n=Object.values(ANS()).filter(a=>a.c==i).length;return `<div class="ans ${cols(q)[i]} ${rev&&i!=q.correct?"dim":""}><span>${rev&&i==q.correct?"✓":syms(q)[i]}</span><em>${esc(t)}</em>${rev?`<span class="n">${n}</span>`:""}</div>`}).join("")};
- const countdown=(showTitle)=>q.type==="dia"?`<div class="stage countdown-screen dia-countdown"><div class="dia-intro-card"><span class="eyebrow">DIA START</span><div class="dia-intro-title">${esc(q.text)}</div><div class="dia-intro-info">${esc(q.info||"")}</div></div><div class="countdown-layout"><div class="countdown-copy">Dia start in...</div><div class="countdown-number" id="introTm">5</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`:`<div class="stage countdown-screen${q.doublePoints?" has-double":""}">${q.doublePoints?'<div class="double-bonus-pop">2× PUNTEN</div>':""}<div class="countdown-title ${q.doublePoints?"after-bonus":""}">${showTitle?esc(q.text):"Kijk naar de host zijn scherm"}</div><div class="countdown-layout"><div class="countdown-copy">Vraag start in...</div><div class="countdown-number" id="introTm">${q.doublePoints?"8":"5"}</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`;
+ const questionTypeCaption=()=>q.type==="aanduider"?"🎯 AANDUIDER":q.type==="tf"?"✓✕ WAAR OF NIET WAAR":q.type==="dia"?"🖼️ DIA":q.type==="typing"?"⌨️ TYPEN":q.type==="slider"?"↔️ SCHUIFREGELAAR":"▲ QUIZVRAAG";
+ const countdown=(showTitle)=>q.type==="dia"?`<div class="stage countdown-screen dia-countdown"><div class="dia-intro-card"><span class="eyebrow">DIA START</span><div class="dia-intro-title">${esc(q.text)}</div><div class="countdown-type-subtitle">${questionTypeCaption()}</div><div class="dia-intro-info">${esc(q.info||"")}</div></div><div class="countdown-layout"><div class="countdown-copy">Dia start in...</div><div class="countdown-number" id="introTm">5</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`:`<div class="stage countdown-screen${q.doublePoints?" has-double":""}">${q.doublePoints?'<div class="double-bonus-pop">2× PUNTEN</div>':""}<div class="countdown-title ${q.doublePoints?"after-bonus":""}"><span class="countdown-main-title">${showTitle?esc(q.text):"Kijk naar de host zijn scherm"}</span><span class="countdown-type-subtitle">${questionTypeCaption()}</span></div><div class="countdown-layout"><div class="countdown-copy">Vraag start in...</div><div class="countdown-number" id="introTm">${q.doublePoints?"8":"5"}</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`;
  const slideView=()=>`<div class="stage slide-view"><div class="slide-card"><div class="slide-kicker">DIA</div><h1>${esc(q.text)}</h1><div class="slide-info">${esc(q.info||"")}</div></div><div class="slide-timer"><div class="tcirc" id="slideTm">${q.time}</div><div class="countdown-copy">Op scherm</div></div><div class="tbar"><div id="slideBar"></div></div></div>`;
  const phoneSuccess=(buttonLabel="")=>{
-  const sliderResult=q?.type==="slider";
-  const hasAnswer=sliderResult?Number.isFinite(Number(me?.sliderValue)):!!me?.ok;
+  const sliderResult=q?.type==="slider",aanduiderResult=q?.type==="aanduider";
+  const hasAnswer=sliderResult?Number.isFinite(Number(me?.sliderValue)):aanduiderResult?!!me?.aanduiderPoint:!!me?.ok;
   const exact=sliderResult?!!me?.sliderExact:!!me?.ok;
   const inRange=sliderResult?!!me?.sliderInRange:!!me?.ok;
   const tone=hasAnswer?(inRange?"ok":"near"):"no";
-  const title=sliderResult?(inRange?(exact?"Exact goed!":"Goed binnen de range!"):hasAnswer?"Buiten de range":"Geen antwoord"):(me?.ok?"Goed gedaan!":"Helaas!");
+  const title=aanduiderResult?(me?.ok?"Goed aangewezen!":hasAnswer?"Buiten het doelgebied":"Geen locatie gekozen"):sliderResult?(inRange?(exact?"Exact goed!":"Goed binnen de range!"):hasAnswer?"Buiten de range":"Geen antwoord"):(me?.ok?"Goed gedaan!":"Helaas!");
   const icon=hasAnswer?(inRange?"✓":"✕"):"✕";
   const points=hasAnswer?`+${me?.earnedPoints??0} punten`:"Geen punten";
-  return `<div class="full ${tone} phone-result"><div class="stage"><div class="phone-result-avatar">${avatarMarkup(me,100,exact?"happy":hasAnswer?"thinking":"sad")}</div><div class="result-icon">${icon}</div><div class="big-msg">${title}</div><div class="result-points">${points}</div>${sliderResult&&hasAnswer?`<p class="slider-result-detail">Jouw antwoord: <b>${esc(String(me?.sliderValue))}</b> · Juiste antwoord: <b>${esc(String(sliderCorrectValue(q)))}</b> · Goede range: <b>${esc(String(sliderRange(q).min))} t/m ${esc(String(sliderRange(q).max))}</b></p>`:""}<p>Totaal: ${me?.score||0} punten</p>${buttonLabel?`<button class="btn b result-next" data-a="next">${buttonLabel}</button>`:""}</div></div>`;
+  return `<div class="full ${tone} phone-result"><div class="stage"><div class="phone-result-avatar">${avatarMarkup(me,100,exact?"happy":hasAnswer?"thinking":"sad")}</div><div class="result-icon">${icon}</div><div class="big-msg">${title}</div><div class="result-points">${points}</div>${aanduiderResult?`<p class="slider-result-detail">${me?.ok?"Je marker stond binnen de groene grens.":hasAnswer?"Je marker stond buiten de groene grens.":"Je hebt geen locatie verstuurd."}</p>`:sliderResult&&hasAnswer?`<p class="slider-result-detail">Jouw antwoord: <b>${esc(String(me?.sliderValue))}</b> · Juiste antwoord: <b>${esc(String(sliderCorrectValue(q)))}</b> · Goede range: <b>${esc(String(sliderRange(q).min))} t/m ${esc(String(sliderRange(q).max))}</b></p>`:""}<p>Totaal: ${me?.score||0} punten</p>${buttonLabel?`<button class="btn b result-next" data-a="next">${buttonLabel}</button>`:""}</div></div>`;
  };
  let h="";
  if(HOST&&!SOLO){
   if(G.state=="lobby")h=`<div class="stage"><h2>${esc(G.quiz.title)}</h2><div>Ga naar <b>Quiz joinen</b> en vul de code in</div><div class="code">${CODE}</div><div><b>${P().length}</b> spelers</div><div class="chips">${P().map(p=>`<span class="player-chip">${avatarMarkup(p,34)}<b>${esc(p.name)}</b></span>`).join("")||"Wachten op spelers..."}</div><button class="btn g" data-a="start" ${P().length?"":"disabled"}>Quiz starten</button> <button class="btn w" data-a="close">Annuleren</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
-  else if(G.state=="question")h=`<div class="stage host-question-panel"><div class="host-question-kicker">🎮 HOSTMODUS</div><h1>${esc(q.text)}</h1><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Spelers zijn aan het antwoorden</div></div><div class="tbar"><div id="tb"></div></div>${q.type==="slider"?`<div class="host-slider-scale"><div class="host-slider-value"><b>${esc(String(q.start))}</b><span>Schuifregelaar · juiste waarde verborgen</span><b>${esc(String(q.end))}</b></div><div class="host-slider-track"><i style="left:0%"></i><i style="left:100%"></i></div></div>`:q.type==="typing"?`<div class="host-answer-options"><div class="host-answer-option">⌨️ Spelers typen hun antwoord</div></div>`:`<div class="host-answer-options">${q.a.map((t,i)=>`<div class="host-answer-option ${cols(q)[i]}"><span>${syms(q)[i]}</span><b>${esc(t)}</b></div>`).join("")}</div>`}<div class="host-answer-count"><b>${Object.keys(ANS()).length}</b> / <b>${P().length}</b> spelers hebben geantwoord</div><p>Je ziet de vraag en antwoorden, maar je kunt als host niets indienen. De juiste oplossing verschijnt pas bij de uitslag.</p></div>`;
+  else if(G.state=="question")h=`<div class="stage host-question-panel"><div class="host-question-kicker">🎮 HOSTMODUS</div><h1>${esc(q.text)}</h1><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Spelers zijn aan het antwoorden</div></div><div class="tbar"><div id="tb"></div></div>${q.type==="aanduider"?`<div class="aanduider-host-map-wrap"><span>🎯 Het doelgebied dat spelers moeten aanwijzen</span><div id="aanduiderHostMap" class="aanduider-map game-map"></div></div>`:q.type==="slider"?`<div class="host-slider-scale"><div class="host-slider-value"><b>${esc(String(q.start))}</b><span>Schuifregelaar · juiste waarde verborgen</span><b>${esc(String(q.end))}</b></div><div class="host-slider-track"><i style="left:0%"></i><i style="left:100%"></i></div></div>`:q.type==="typing"?`<div class="host-answer-options"><div class="host-answer-option">⌨️ Spelers typen hun antwoord</div></div>`:`<div class="host-answer-options">${q.a.map((t,i)=>`<div class="host-answer-option ${cols(q)[i]}"><span>${syms(q)[i]}</span><b>${esc(t)}</b></div>`).join("")}</div>`}<div class="host-answer-count"><b>${Object.keys(ANS()).length}</b> / <b>${P().length}</b> spelers hebben geantwoord</div><p>Je ziet de vraag en antwoorden, maar je kunt als host niets indienen.</p></div>`;
   else if(G.state=="reveal"){
    const ps=P();
-   if(q.type==="slider"){
+   if(q.type==="aanduider"){
+    const answered=P().filter(player=>player.aanduiderPoint);
+    h=`<div class="stage aanduider-reveal-stage"><div class="qhead">${esc(q.text)}</div><div class="aanduider-reveal-legend"><span><i class="correct-dot"></i> Goed doelgebied</span><span><i class="player-good-dot"></i> Goed aangewezen</span><span><i class="player-bad-dot"></i> Buiten het gebied</span></div><div id="aanduiderRevealMap" class="aanduider-map game-map reveal-map"></div><div class="aanduider-reveal-list">${P().map(player=>`<div class="aanduider-reveal-row"><b>${esc(player.name)}</b><span>${player.aanduiderPoint?(player.ok?"✓ Goed aangewezen":"✕ Buiten het gebied"):"— Geen locatie"}</span><strong>${Number(player.earnedPoints||0)} punten</strong></div>`).join("")}</div><button class="btn b" data-a="next">Volgende</button></div>`;
+   }else if(q.type==="slider"){
     h=`<div class="stage slider-reveal-stage">${tiles("",true)}<button class="btn b slider-next" data-a="next">Volgende</button></div>`;
    }else{
     h=`<div class="stage"><div class="qhead">${esc(q.text)}</div><div class="agrid big ${q.type=='tf'?"tf":""}">${tiles("",true)}</div><div class="two"><div><h3>Goed ✓</h3>${ps.filter(p=>p.ok).map(p=>`${avatarMarkup(p,30,"happy")} ${esc(p.name)}`).join(" · ")||"Niemand"}</div><div><h3>Fout ✗</h3>${ps.filter(p=>!p.ok).map(p=>`${avatarMarkup(p,30,"sad")} ${esc(p.name)}`).join(" · ")||"Niemand"}</div></div><button class="btn b" data-a="next">Volgende</button></div>`;
@@ -840,13 +1026,20 @@ function paint(){
   if(G.state=="lobby")h=`<div class="center"><div class="game-avatar-large">${avatarMarkup(me,104)}</div><div class="big-msg">Je zit erin, ${esc(me?.name)}!</div><p>Wachten tot de host het spel start</p><button class="btn w" data-a="customizeAvatar">🎨 Avatar aanpassen</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
-  else if(G.state=="question")h=ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
+  else if(G.state=="question")h=ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="aanduider"?`<div class="stage answer-screen aanduider-player"><div class="typing-question"><div class="typing-kicker">🎯 AANDUIDER</div><h1>${esc(q.text)}</h1><p>Tik op de kaart om jouw locatie aan te wijzen. Je kunt de marker verplaatsen totdat je je antwoord verstuurt.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Wijs de juiste plek aan</div></div><div class="tbar"><div id="tb"></div></div><div id="aanduiderPlayerMap" class="aanduider-map game-map player-map"></div><p id="aanduiderSelectionHint" class="aanduider-selection-hint">Tik op de kaart om een locatie te kiezen.</p><button class="btn g aanduider-submit" id="aanduiderSubmit" data-a="aanduiderSubmit" disabled>📍 Locatie vastleggen</button></div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
   else if(G.state=="reveal")h=phoneSuccess(SOLO?(G.q+1<QS().length?(q.leaderboard===false?"Volgende vraag":"Naar tussenstand"):"Podium bekijken"):"");
   else if(G.state=="board")h=SOLO?`<div class="center leaderboard solo-board"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}<button class="btn b" data-a="next">Volgende vraag</button></div>`:`<div class="center"><div class="big-msg">Plek ${rank}</div><div>${me?.score||0} punten</div></div>`;
   else if(SOLO){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><button class="btn r" data-a="close">Terug naar mijn quizzen</button></div>`;}
   else if(G.state==="end"){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><p>Wachten tot de host de quiz afsluit...</p></div>`;}
   else h=`<div class="center"><div class="big-msg">${rank<=3?["🥇","🥈","🥉"][rank-1]:""} Plek ${rank}</div><div>${me?.score||0} punten</div><p>Wachten tot de host afsluit...</p></div>`}
  A.innerHTML=h;
+ if(q?.type==="aanduider"&&G.state==="question"){
+  const roundKey=`${CODE}:${G.q}`;
+  if(gameMapRoundKey!==roundKey){gameMapRoundKey=roundKey;gameMapSelection=null;}
+  if(HOST&&!SOLO)initAanduiderReadOnlyMap('aanduiderHostMap',q,[]);
+  else if(!ANS()[playerId()])initAanduiderPlayerMap();
+ }
+ if(q?.type==="aanduider"&&G.state==="reveal"&&HOST&&!SOLO)initAanduiderReadOnlyMap('aanduiderRevealMap',q,P());
  // Vraagteller voor de host (dia's tellen niet mee als vraag)
  if(HOST&&!SOLO&&q&&q.type!=="dia"&&["countdown","question","reveal"].includes(G.state)){
   const nr=QS().slice(0,G.q+1).filter(x=>x.type!=="dia").length,total=QS().filter(x=>x.type!=="dia").length;
@@ -863,7 +1056,7 @@ let ADM=null,EDITU=null,UPD={},LOGL=[];
 /* Sitebeheer gebruikt bewust alleen RAM/session state: na een refresh is de beheerder automatisch uitgelogd. */
 const SITE_DEFAULT={
   avatars:{},
-  questionTypes:{quiz:{online:false,new:false},tf:{online:false,new:false},dia:{online:false,new:false},typing:{online:false,new:false},slider:{online:false,new:false}},
+  questionTypes:{quiz:{online:false,new:false},tf:{online:false,new:false},dia:{online:false,new:false},typing:{online:false,new:false},slider:{online:false,new:false},aanduider:{online:true,new:true}},
   gameTypes:{solo:{online:false,new:false},multiplayer:{online:false,new:false}},
   quizAccess:{},
   seasons:{}
@@ -909,13 +1102,13 @@ function updateEditorHtml(){
  c.innerHTML=`<section class="admin-card admin-update-editor"><div class="admin-card-head"><div><span class="eyebrow">UPDATEREN</span><h2>${e?"Update aanpassen":"Nieuwe update"}</h2></div><button class="btn w sm" data-a="adminTab" data-tab="updates">← Terug</button></div><label>Titel<input id="ut" maxlength="80" placeholder="Titel van de update" value="${esc(e?.title||"")}"></label><div class="opts"><label>Datum<input id="ud" type="date" value="${e?.date||n.date}"></label><label>Tijd<input id="uh" type="time" value="${e?.time||n.time}"></label></div><label>Beschrijving<textarea id="ub" rows="9" placeholder="Wat is er veranderd?">${esc(e?.body||"")}</textarea><div class="admin-form-actions"><button class="btn g" data-a="usave">${e?"Wijzigingen opslaan":"Update plaatsen"}</button>${e?'<button class="btn w" data-a="ucancel">Annuleren</button>':""}</div></section>`;
 }
 function settingSwitch(path,value,label){return `<button class="admin-setting-switch ${value?"on":"off"}" data-a="toggleSetting" data-path="${esc(path)}"><span class="switch-dot"></span><b>${value?"ONLINE":"OFFLINE"}</b><span>${esc(label)}</span></button>`}
-const qtypeMeta={quiz:["Quizvraag","4 antwoorden"],tf:["Waar of niet waar","2 keuzes"],dia:["Dia","Titel + informatie"],typing:["Typen","Getypt antwoord"],slider:["Schuifregelaar","Kies een waarde op een schaal"]};
+const qtypeMeta={quiz:["Quizvraag","4 antwoorden"],tf:["Waar of niet waar","2 keuzes"],dia:["Dia","Titel + informatie"],typing:["Typen","Getypt antwoord"],slider:["Schuifregelaar","Kies een waarde op een schaal"],aanduider:["Aanduider","Wijs een gebied aan op de kaart"]};
 const gameMeta={solo:["Alleen spelen","Speler speelt zelfstandig"],multiplayer:["Multiplayer","Host + spelers"]};
 async function renderBeheer(){
  const c=$("#adminPanel");if(!c)return;await loadSiteConfig();
  const av=QUIZZO_AVATAR_CATALOG.avatars||[];
  const avatarCards=av.map((x,i)=>{const s=SITE_CFG.avatars?.[i]||{};return `<div class="admin-control-card"><div class="admin-control-main">${avatarMarkup({avatar:i},64)}<div><b>${i+1}. ${esc(x.name||AVATAR_NAMES[i]||"Avatar")}</b><small>${s.online===true?"Beschikbaar voor spelers":"Niet beschikbaar voor spelers"}</small></div></div><div class="admin-control-actions">${settingSwitch(`avatars.${i}.online`,s.online===true,"Beschikbaar")} ${settingSwitch(`avatars.${i}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
- const qtypes=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`questionTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
+ const qtypes=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`questionTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  const games=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`gameTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  let quizPerm="";try{const all=(await get(ref(db,"quizzes"))).val()||{};const rows=[];Object.entries(all).forEach(([owner,qs])=>Object.entries(qs||{}).forEach(([id,q])=>{if(q&&typeof q==="object")rows.push({owner,id,q})}));rows.sort((a,b)=>(a.q.title||"").localeCompare(b.q.title||""));quizPerm=rows.map(x=>{const ok=quizAllowed(x.owner,x.id);return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">🌍</div><div><b>${esc(x.q.title||"Naamloze quiz")}</b><small>${esc(x.q.creatorName||x.owner)} · ${arr(x.q.questions).length} onderdelen</small></div></div>${settingSwitch(`quizAccess.${x.owner}.${x.id}`,ok,"Online toegestaan")}</div>`}).join("")||`<div class="admin-empty">Nog geen quizzen gevonden.</div>`}catch(e){quizPerm=`<div class="admin-empty">Quizzen konden niet worden geladen.</div>`}
  c.innerHTML=`<div class="beheer-intro"><span class="eyebrow">BEHEER</span><h2>Alles wat spelers kunnen gebruiken</h2><p>Nieuwe onderdelen staan standaard offline. Zet ze hier bewust online.</p></div><div class="beheer-subtabs"><button class="beheer-subtab active" data-a="beheerSub" data-sub="avatars">👤 Poppetjes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="questions">❓ Vraagtypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="games">🎮 Speltypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="quizzes">🌍 Quiztoestemming</button><button class="beheer-subtab" data-a="beheerSub" data-sub="seasons">🎄 Decoratie</button></div><div id="beheerSubPanel"></div>`;
@@ -1024,7 +1217,7 @@ act.beheerSub=async d=>{if(!ADM)return;await renderBeheer();beheerSub=d.sub;docu
 async function renderBeheerSubFresh(sub){await loadSiteConfig();const c=$("#beheerSubPanel");if(!c)return;const av=QUIZZO_AVATAR_CATALOG.avatars||[];const make=(path,val,label)=>settingSwitch(path,val,label);let html="";
  if(sub==="seasons"){html=Object.entries(window.QUIZZO_SEASONS||{}).map(([k,m])=>`<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${m.icon}</div><div><b>${esc(m.name)}</b></div></div><div class="admin-control-actions">${make(`seasons.${k}.online`,SITE_CFG.seasons?.[k]?.online===true,"Decoratie")}</div></div>`).join("");c.innerHTML=`<section class="admin-card"><div class="admin-card-head"><div><h3>Feestdagen en seizoenen</h3><p>Zet de decoratie voor iedereen aan of uit.</p></div></div><div class="admin-control-list">${html}</div></section>`;return}
  if(sub==="avatars")html=av.map((x,i)=>{const s=SITE_CFG.avatars?.[i]||{};return `<div class="admin-control-card"><div class="admin-control-main">${avatarMarkup({avatar:i},64)}<div><b>${i+1}. ${esc(x.name||AVATAR_NAMES[i]||"Avatar")}</b><small>${s.online===true?"Beschikbaar voor spelers":"Niet beschikbaar voor spelers"}</small></div></div><div class="admin-control-actions">${make(`avatars.${i}.online`,s.online===true,"Beschikbaar")} ${make(`avatars.${i}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
- if(sub==="questions")html=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`questionTypes.${k}.online`,s.online===true,"Online")} ${make(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
+ if(sub==="questions")html=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`questionTypes.${k}.online`,s.online===true,"Online")} ${make(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="games")html=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`gameTypes.${k}.online`,s.online===true,"Online")} ${make(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="quizzes"){const all=(await get(ref(db,"quizzes"))).val()||{};const rows=[];Object.entries(all).forEach(([owner,qs])=>Object.entries(qs||{}).forEach(([id,q])=>q&&typeof q==="object"&&rows.push({owner,id,q})));html=rows.map(x=>make(`quizAccess.${x.owner}.${x.id}`,quizAllowed(x.owner,x.id),"Online toegestaan").replace('<button','<div class="admin-perm-wrap"><div><b>'+esc(x.q.title||"Naamloze quiz")+'</b><small>'+esc(x.q.creatorName||x.owner)+'</small></div><button')).map(x=>x+'</div>').join("")||`<div class="admin-empty">Nog geen quizzen.</div>`}
  const title=sub==="avatars"?"Poppetjes":sub==="questions"?"Vraagtypes":sub==="games"?"Speltypes":"Toestemming per quiz";c.innerHTML=`<section class="admin-card"><div class="admin-card-head"><div><h3>${title}</h3><p>${sub==="avatars"?"Per personage online/offline en Nieuw-badge.":sub==="questions"?"Zet vraagtypes online en beheer hun Nieuw-badge.":sub==="games"?"Zet speltypes online en beheer hun Nieuw-badge.":"Blokkeer of geef toestemming om een quiz online te zetten."}</p></div></div><div class="admin-control-list">${html}</div></section>`}

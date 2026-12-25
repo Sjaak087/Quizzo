@@ -1,11 +1,12 @@
-# Quizzo v93
+# Quizzo v124
 
-Foutfix voor de Sitebeheer-update.
+## Nieuw in deze versie
+- Nieuw vraagtype **Aanduider** in de quizmaker.
+- Kaartkeuze: Nederland, Wereld, Europa, Afrika, Azië, Noord-Amerika, Zuid-Amerika en Oceanië.
+- Teken het juiste gebied door punten langs de grens aan te klikken. Spelers plaatsen tijdens de vraag een marker; die is goed als hij binnen het opgeslagen gebied valt.
+- De host ziet bij de uitslag de doelgrens en de aanwijzingen van spelers.
+- De vraag-startanimatie toont voortaan ook het vraagtype met een passend icoon onder de vraagtekst.
 
-Aangepast:
-- `app.js`: de problematische grote template literal rond regel 402 is vervangen door normale DOM-opbouw. Dit voorkomt de `Unexpected identifier 'site'` syntaxfout.
-- `index.html`: alle cacheversies verhoogd naar v93.
-- `index.html`: expliciete favicon toegevoegd.
-- `favicon.ico`: echte favicon toegevoegd zodat de `/favicon.ico` 404 verdwijnt.
+De kaart wordt weergegeven met Leaflet en OpenStreetMap-kaarttegels. Daarvoor is een internetverbinding nodig.
 
-Alleen gewijzigde/nieuwe bestanden zitten in deze ZIP.
+Deze ZIP bevat de volledige projectmap, inclusief de bestaande assets en scripts.
