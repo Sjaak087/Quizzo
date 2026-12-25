@@ -1,6 +1,6 @@
 /* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=124;
+const QUIZZO_BUILD_VERSION=126;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -549,19 +549,84 @@ const sliderPositionPercent=(q,value)=>{
  return Math.max(0,Math.min(100,((v-start)/(end-start))*100));
 };
 
-// Kaarten voor het vraagtype Aanduider. De kaarttegels komen van OpenStreetMap.
+// Kaartkeuzes voor het vraagtype Aanduider. De blauwe landenkaart staat lokaal in GeoJSON.
 const AANDUIDER_MAPS={
- netherlands:{label:"Nederland",center:[52.15,5.35],zoom:7,minZoom:6},
- world:{label:"Wereld",center:[20,0],zoom:2,minZoom:2},
- europe:{label:"Europa",center:[52,17],zoom:4,minZoom:3},
- africa:{label:"Afrika",center:[1,20],zoom:3,minZoom:2},
- asia:{label:"Azië",center:[34,92],zoom:3,minZoom:2},
- northAmerica:{label:"Noord-Amerika",center:[43,-102],zoom:3,minZoom:2},
- southAmerica:{label:"Zuid-Amerika",center:[-15,-60],zoom:3,minZoom:2},
- oceania:{label:"Oceanië",center:[-23,137],zoom:3,minZoom:2}
+ netherlands:{label:"Nederland",bounds:[[50.55,3.0],[53.75,7.35]],minZoom:5,maxZoom:10},
+ world:{label:"Wereld",bounds:[[-78,-180],[83,180]],minZoom:1,maxZoom:5},
+ europe:{label:"Europa",bounds:[[34,-12],[72,42]],minZoom:2,maxZoom:7},
+ africa:{label:"Afrika",bounds:[[-37,-20],[38,53]],minZoom:2,maxZoom:7},
+ asia:{label:"Azië",bounds:[[1,25],[80,180]],minZoom:1,maxZoom:7},
+ northAmerica:{label:"Noord-Amerika",bounds:[[5,-171],[84,-50]],minZoom:1,maxZoom:7},
+ southAmerica:{label:"Zuid-Amerika",bounds:[[-57,-83],[14,-32]],minZoom:2,maxZoom:8},
+ oceania:{label:"Oceanië",bounds:[[-49,110],[2,180]],minZoom:2,maxZoom:8}
 };
 const aanduiderMapOptions=selected=>Object.entries(AANDUIDER_MAPS).map(([key,map])=>`<option value="${key}" ${selected===key?"selected":""}>${esc(map.label)}</option>`).join("");
 const cleanPolygon=polygon=>arr(polygon).map(point=>Array.isArray(point)?[Number(point[0]),Number(point[1])]:[Number(point?.lat),Number(point?.lng)]).filter(point=>Number.isFinite(point[0])&&Number.isFinite(point[1]));
+
+// Aanduider gebruikt nu een eigen getekende speelkaart in tycoon-stijl.
+// Daardoor zijn er geen losse OSM-rastertegels meer die half kunnen laden.
+const AANDUIDER_VECTOR_MAPS={
+ netherlands:{
+  land:[
+   [[53.56,6.20],[53.48,6.75],[53.25,7.05],[52.98,7.02],[52.84,6.73],[52.66,6.84],[52.49,6.65],[52.30,6.78],[52.12,6.86],[51.96,6.72],[51.76,6.20],[51.58,6.05],[51.41,6.02],[51.28,5.88],[51.11,5.91],[50.91,5.82],[50.75,5.70],[50.83,5.45],[51.02,5.28],[51.22,5.08],[51.39,4.80],[51.52,4.43],[51.63,4.15],[51.79,3.82],[51.97,3.43],[52.18,3.31],[52.38,3.42],[52.55,3.69],[52.75,3.77],[52.91,4.02],[53.12,4.25],[53.34,4.55],[53.49,5.10],[53.56,5.62]],
+   [[53.48,4.70],[53.42,4.85],[53.37,5.05],[53.31,5.18],[53.26,5.02],[53.32,4.79]],
+   [[53.02,4.72],[52.98,4.82],[52.95,5.04],[52.98,5.17],[53.03,5.02]]
+  ],
+  borders:[
+   [[53.35,5.15],[52.95,5.18],[52.72,5.20],[52.49,5.18]],
+   [[52.95,4.18],[52.82,4.60],[52.70,5.02],[52.48,5.34],[52.30,5.62]],
+   [[52.70,3.80],[52.56,4.12],[52.38,4.47],[52.17,4.82],[51.99,5.18]],
+   [[52.25,5.98],[52.02,5.93],[51.79,5.93],[51.57,5.83]],
+   [[51.89,4.18],[51.80,4.53],[51.68,4.88],[51.56,5.16]],
+   [[51.43,4.20],[51.28,4.52],[51.08,4.78],[50.91,5.10]]
+  ],
+  roads:[[[53.2,6.2],[52.9,5.9],[52.5,5.4],[52.1,5.1],[51.9,4.5],[51.5,4.3]],[[52.9,4.5],[52.5,4.8],[52.1,5.1],[51.8,5.6],[51.2,5.7]]],
+  trees:[[53.1,6.0],[52.8,5.8],[52.5,6.1],[52.3,5.9],[52.0,5.7],[51.8,5.3],[51.6,5.0],[51.2,5.6],[52.6,4.2]],
+  places:[['Amsterdam',52.3676,4.9041],['Rotterdam',51.9244,4.4777],['Utrecht',52.0907,5.1214],['Groningen',53.2194,6.5665],['Eindhoven',51.4416,5.4697],['Maastricht',50.8514,5.6910]]
+ },
+ world:{
+  landKeys:['northAmerica','southAmerica','europe','africa','asia','oceania','greenland','antarctica'],
+  labels:[['NOORD-AMERIKA',48,-108],['ZUID-AMERIKA',-20,-61],['EUROPA',53,18],['AFRIKA',2,20],['AZIË',43,100],['OCEANIË',-23,139]]
+ },
+ europe:{landKeys:['europe','scandinavia','uk','iceland'],borders:'europe',trees:[[52,1],[47,11],[55,16],[42,13],[60,12]],places:[['Londen',51.5072,-0.1276],['Parijs',48.8566,2.3522],['Berlijn',52.52,13.405],['Rome',41.9028,12.4964],['Madrid',40.4168,-3.7038]]},
+ africa:{landKeys:['africa','madagascar'],borders:'africa',trees:[[5,10],[-5,28],[-18,25],[10,35]],places:[['Caïro',30.0444,31.2357],['Lagos',6.5244,3.3792],['Nairobi',-1.2921,36.8219],['Kaapstad',-33.9249,18.4241]]},
+ asia:{landKeys:['asia','india','japan','indonesia','sriLanka'],borders:'asia',trees:[[30,105],[12,102],[45,100],[24,75],[35,135]],places:[['Dubai',25.2048,55.2708],['Delhi',28.6139,77.209],['Beijing',39.9042,116.4074],['Bangkok',13.7563,100.5018],['Tokio',35.6762,139.6503]]},
+ northAmerica:{landKeys:['northAmerica','centralAmerica','greenland','cuba'],borders:'northAmerica',trees:[[48,-115],[38,-100],[30,-90],[55,-100]],places:[['Vancouver',49.2827,-123.1207],['Los Angeles',34.0522,-118.2437],['New York',40.7128,-74.006],['Mexico-Stad',19.4326,-99.1332]]},
+ southAmerica:{landKeys:['southAmerica'],borders:'southAmerica',trees:[[-5,-65],[-15,-58],[-25,-55],[-35,-64]],places:[['Bogotá',4.711,-74.0721],['Lima',-12.0464,-77.0428],['Brasilia',-15.7939,-47.8828],['Buenos Aires',-34.6037,-58.3816]]},
+ oceania:{landKeys:['australia','papua','newZealand'],borders:'oceania',trees:[[-24,132],[-30,145],[-17,145],[-35,151]],places:[['Perth',-31.9505,115.8605],['Sydney',-33.8688,151.2093],['Melbourne',-37.8136,144.9631],['Auckland',-36.8509,174.7645]]}
+}
+const AANDUIDER_LAND_SHAPES={
+ europe:[[[71,28],[69,40],[62,38],[58,30],[55,25],[52,24],[50,18],[47,17],[44,23],[40,19],[36,15],[36,5],[39,-1],[43,-9],[47,-8],[50,-5],[53,-10],[57,-7],[60,-5],[64,-1],[66,8],[70,12]]],
+ scandinavia:[[[71,28],[70,18],[67,10],[63,5],[59,5],[56,8],[57,13],[60,18],[64,23],[67,28]]],
+ uk:[[[59,-7],[57,-5],[55,-6],[53,-5],[50,-4],[51,1],[54,0],[57,-1]]],
+ iceland:[[[66,-24],[64,-23],[63,-19],[64,-14],[66,-15],[67,-19]]],
+ africa:[[[37,10],[36,23],[32,33],[30,35],[20,38],[12,44],[2,50],[-10,42],[-20,35],[-34,25],[-35,18],[-28,13],[-18,12],[-5,8],[5,-5],[10,-15],[18,-17],[27,-12],[32,-5],[35,2]]],
+ madagascar:[[[-12,49],[-17,50],[-25,47],[-26,44],[-18,43],[-13,46]]],
+ asia:[[[77,60],[73,92],[72,125],[66,160],[59,178],[52,168],[48,150],[43,140],[39,128],[34,122],[27,119],[22,112],[17,108],[10,105],[5,95],[8,82],[16,70],[22,59],[25,45],[31,34],[38,28],[46,38],[52,42],[58,50],[66,53],[70,60]]],
+ india:[[[35,74],[31,81],[27,87],[23,91],[18,87],[13,80],[8,77],[7,72],[13,68],[20,70],[27,72]]],
+ japan:[[[45,141],[42,144],[38,141],[34,136],[32,131],[34,130],[38,134],[42,137]]],
+ indonesia:[[[5,95],[2,105],[-4,115],[-8,120],[-7,132],[-3,140],[2,128],[5,117]], [[2,110],[-4,112],[-7,109],[-5,105]]],
+ sriLanka:[[[9,80],[6,81],[5,80],[7,79]]],
+ northAmerica:[[[83,-43],[78,-60],[73,-75],[70,-95],[67,-115],[62,-135],[58,-151],[53,-164],[48,-158],[51,-140],[55,-127],[50,-124],[45,-124],[40,-123],[34,-119],[29,-114],[23,-109],[18,-104],[15,-96],[10,-87],[8,-82],[10,-78],[18,-77],[25,-80],[30,-81],[34,-77],[39,-74],[44,-67],[49,-58],[55,-57],[60,-62],[66,-60],[72,-55],[77,-54]]],
+ centralAmerica:[[[22,-106],[18,-103],[16,-98],[14,-92],[10,-86],[8,-82],[10,-78],[14,-83],[17,-88],[19,-91]]],
+ greenland:[[[83,-30],[80,-20],[75,-24],[70,-34],[67,-45],[70,-53],[75,-57],[80,-48]]],
+ cuba:[[[23,-85],[22,-80],[21,-77],[20,-75],[22,-78],[23,-82]]],
+ southAmerica:[[[12,-72],[10,-64],[7,-58],[4,-52],[-2,-44],[-8,-35],[-15,-39],[-22,-43],[-29,-49],[-36,-52],[-44,-58],[-53,-68],[-55,-74],[-47,-76],[-37,-73],[-27,-70],[-16,-75],[-5,-80],[4,-78],[9,-75]]],
+ australia:[[[-11,113],[-14,123],[-17,128],[-14,137],[-12,143],[-17,151],[-24,154],[-29,153],[-34,151],[-39,146],[-38,138],[-35,131],[-32,124],[-26,115],[-20,113]]],
+ papua:[[[0,130],[-3,137],[-5,144],[-8,148],[-6,153],[-2,150],[0,145],[1,137]]],
+ newZealand:[[[-34,173],[-38,176],[-42,173],[-46,168],[-44,166],[-40,171]],[[-41,174],[-43,177],[-46,170],[-44,169]]],
+ antarctica:[[[-68,-180],[-72,-120],[-75,-60],[-76,0],[-75,60],[-72,120],[-68,180],[-82,180],[-82,-180]]]
+}
+const AANDUIDER_BORDER_LINES={
+ netherlands:[],
+ europe:[[[69,20],[62,18],[57,22],[52,20],[47,20],[42,20]],[[55,5],[52,8],[49,8],[46,7],[43,5]],[[60,30],[55,30],[50,30],[46,28]],[[50,-2],[48,2],[46,3],[43,2]],[[48,15],[45,13],[42,14],[39,16]],[[54,13],[51,14],[48,14]]],
+ africa:[[[31,-5],[25,8],[20,15],[15,20],[10,25],[4,30]],[[20,-16],[18,-5],[12,5],[10,15],[8,25]],[[12,10],[5,15],[-3,18],[-10,20],[-18,24]],[[30,30],[20,32],[10,32],[0,33],[-10,33]]],
+ asia:[[[55,40],[50,60],[45,80],[40,100],[35,120]],[[45,45],[40,55],[35,65],[30,75],[25,85]],[[60,90],[52,100],[45,110],[38,120]],[[30,95],[25,105],[20,115],[15,120]],[[60,130],[50,135],[40,140]]],
+ northAmerica:[[[70,-140],[60,-130],[50,-120],[40,-115],[30,-110]],[[60,-110],[55,-100],[50,-95],[45,-90],[40,-85]],[[50,-90],[45,-85],[40,-80],[35,-78]],[[45,-105],[40,-100],[35,-95],[30,-90]],[[35,-115],[30,-110],[25,-105]]],
+ southAmerica:[[[5,-75],[-5,-70],[-15,-68],[-25,-66],[-35,-66],[-45,-68]],[[-5,-60],[-15,-58],[-25,-55],[-35,-55]]],
+ oceania:[[[-20,120],[-25,130],[-30,140],[-35,148]],[[-20,135],[-28,138],[-35,140]]]
+}
+const AANDUIDER_TREE_ICON=()=>window.L.divIcon({className:'tycoon-tree-icon',html:'🌳',iconSize:[22,22],iconAnchor:[11,11]});
 function validAanduiderPolygon(polygon){
  const points=cleanPolygon(polygon),unique=new Set(points.map(point=>`${point[0].toFixed(7)},${point[1].toFixed(7)}`));
  if(unique.size<3)return false;
@@ -585,17 +650,79 @@ function pointInPolygon(point,polygon){
  }
  return inside;
 }
+// Lokale, complete landenkaart voor Aanduider. Geen online tegelserver nodig.
+let aanduiderCountryDataPromise=null;
+function loadAanduiderCountryData(){
+ if(!aanduiderCountryDataPromise){
+  const dataUrl=new URL('./aanduider-countries.geojson',import.meta.url);
+  aanduiderCountryDataPromise=fetch(dataUrl,{cache:'force-cache'}).then(response=>{
+   if(!response.ok)throw new Error(`Kaartgegevens niet gevonden (${response.status})`);
+   return response.json();
+  }).then(data=>{
+   if(!data||data.type!=='FeatureCollection'||!Array.isArray(data.features))throw new Error('Kaartgegevens zijn ongeldig');
+   return data;
+  }).catch(error=>{aanduiderCountryDataPromise=null;throw error;});
+ }
+ return aanduiderCountryDataPromise;
+}
+const AANDUIDER_CONTINENT_FILTER={
+ europe:'Europe',africa:'Africa',asia:'Asia',northAmerica:'North America',southAmerica:'South America',oceania:'Oceania'
+};
+function filterAanduiderCountryFeatures(features,mapKey){
+ if(mapKey==='world')return features.filter(feature=>feature.properties?.continent!=='Seven seas (open ocean)');
+ if(mapKey==='netherlands')return features.filter(feature=>feature.properties?.iso_a3==='NLD');
+ const continent=AANDUIDER_CONTINENT_FILTER[mapKey];
+ return continent?features.filter(feature=>feature.properties?.continent===continent):features;
+}
 function makeAanduiderMap(elementId,mapKey,options={}){
  const el=document.getElementById(elementId);
  if(!el)return null;
- if(!window.L){el.innerHTML='<div class="aanduider-map-error">De kaart kon niet laden. Controleer je internetverbinding en laad de pagina opnieuw.</div>';return null;}
+ if(!window.L){el.innerHTML='<div class="aanduider-map-error">De kaart kon niet laden. Ververs de pagina en probeer opnieuw.</div>';return null;}
  const config=AANDUIDER_MAPS[mapKey]||AANDUIDER_MAPS.netherlands;
- const map=window.L.map(el,{scrollWheelZoom:false,zoomControl:options.zoomControl!==false,attributionControl:true});
- window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
-  maxZoom:19,minZoom:config.minZoom||2,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bijdragers</a>'
- }).addTo(map);
- map.setView(config.center,config.zoom);
- setTimeout(()=>{try{map.invalidateSize()}catch(_){}},80);
+ const map=window.L.map(el,{
+  scrollWheelZoom:false,zoomControl:options.zoomControl!==false,attributionControl:false,preferCanvas:true,
+  minZoom:config.minZoom||1,maxZoom:config.maxZoom||9,zoomSnap:.25,zoomDelta:.5,
+  worldCopyJump:false,fadeAnimation:false,zoomAnimation:true,markerZoomAnimation:false
+ });
+ map.getContainer().classList.add('kahoot-map-canvas');
+ map.createPane('kahootCountryPane');map.getPane('kahootCountryPane').style.zIndex=250;
+ map.createPane('kahootProvincePane');map.getPane('kahootProvincePane').style.zIndex=320;
+ map.fitBounds(config.bounds,{padding:[18,18],animate:false});
+ if(options.maxBounds!==false&&mapKey!=='world')map.setMaxBounds(window.L.latLngBounds(config.bounds).pad(.10));
+ // Country fills and political borders are loaded from the ZIP itself.
+ loadAanduiderCountryData().then(data=>{
+  if(!map.getContainer().isConnected)return;
+  const features=filterAanduiderCountryFeatures(data.features,mapKey);
+  const countryLayer=window.L.geoJSON({type:'FeatureCollection',features},{
+   pane:'kahootCountryPane',interactive:false,smoothFactor:1.15,
+   style:feature=>({
+    color:mapKey==='netherlands'?'#294f6b':'#355c77',
+    weight:mapKey==='netherlands'?2.5:1.15,
+    opacity:.96,fillColor:'#91b5cf',fillOpacity:1,
+    lineCap:'round',lineJoin:'round'
+   })
+  }).addTo(map);
+  // Subtle province-like divisions give the Netherlands enough detail for pinning.
+  if(mapKey==='netherlands'){
+   const provinceLines=AANDUIDER_VECTOR_MAPS.netherlands.borders||[];
+   provinceLines.forEach(line=>window.L.polyline(line,{
+    pane:'kahootProvincePane',color:'#527792',weight:1.15,opacity:.72,
+    lineCap:'round',lineJoin:'round',interactive:false
+   }).addTo(map));
+  }
+  // Keep the map fully visible if it is placed into a newly rendered quiz panel.
+  map.whenReady(()=>map.invalidateSize({pan:false}));
+ }).catch(error=>{
+  console.error('Aanduider kaartgegevens laden mislukt:',error);
+  if(map.getContainer().isConnected){
+   const message=document.createElement('div');message.className='aanduider-map-error';
+   message.textContent='De kaartgegevens konden niet worden geladen. Controleer of aanduider-countries.geojson naast app.js staat.';
+   el.append(message);
+  }
+ });
+ const refresh=()=>{try{map.invalidateSize({pan:false})}catch(_){}};
+ requestAnimationFrame(()=>{refresh();requestAnimationFrame(refresh)});
+ [100,350,800].forEach(delay=>setTimeout(refresh,delay));
  return map;
 }
 function removeEditorMapLayers(){
@@ -623,7 +750,7 @@ function initAanduiderEditorMap(){
  if(!editorLeafletMap)return;
  drawEditorMapLayers();
  const pts=cleanPolygon(q.targetPolygon);
- if(pts.length>=3)editorLeafletMap.fitBounds(window.L.latLngBounds(pts).pad(.18));
+ // Keep the entire selected tycoon map visible while editing the answer area.
  editorLeafletMap.on('click',event=>{
   if(!editorMapDrawing)return;
   editorMapDraft.push([event.latlng.lat,event.latlng.lng]);
@@ -728,9 +855,11 @@ document.addEventListener("change",e=>{const f=e.target?.dataset?.f;if(Q&&f==="m
  const q=Q.questions[SEL],key=e.target.value;
  if(!AANDUIDER_MAPS[key])return;
  q.mapKey=key;q.targetPolygon=[];editorMapDraft=[];editorMapDrawing=false;
- if(editorLeafletMap){const cfg=AANDUIDER_MAPS[key];editorLeafletMap.setView(cfg.center,cfg.zoom);removeEditorMapLayers();}
+ if(editorLeafletMap){try{editorLeafletMap.remove()}catch(_){}editorLeafletMap=null;}
+ editorMapTargetLayer=editorMapDraftLine=editorMapDraftFill=null;
  const count=document.querySelector('.aanduider-point-count');if(count)count.textContent="0 punten opgeslagen";
  const hint=document.getElementById('aanduiderEditorHelp');if(hint)hint.textContent="De kaart is gewijzigd. Teken het juiste gebied opnieuw.";
+ initAanduiderEditorMap();
  saveBtn();return;
  }if(Q&&f==="correctValue"){Q.questions[SEL].correctValue=e.target.value===""?NaN:+e.target.value;saveBtn();return}if(Q&&f==="correctStep"){Q.questions[SEL].correctStep=+e.target.value;saveBtn();return}if(Q&&(f==="start"||f==="end"||f==="tolerance")&&Q.questions[SEL]?.type==="slider"){const sq=Q.questions[SEL];sq[f]=Math.max(1,Math.floor(+e.target.value||0));if(f==="start"||f==="end"){sq.correctValue=Math.max(Number(sq.start),Math.min(Number(sq.end),Number(sq.correctValue)||Number(sq.start)));}else{sq.toleranceSteps=10;}mainQ();saveBtn();return}
  const cb=e.target.closest?.(".side-leaderboard-between input[type=\"checkbox\"]");
