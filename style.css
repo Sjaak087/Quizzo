@@ -1664,3 +1664,7 @@ body.theme-classic #season-decor:after{content:"◆";position:absolute;right:8%;
     font-size: 16px !important;
   }
 }
+/* Media op de dia: behoud de kaartstijl, maar houd afbeelding en audio binnen de dia. */
+.slide-card .host-question-media{width:min(760px,100%);margin:22px auto 0;gap:12px}
+.slide-card .host-media-image img{max-height:min(34vh,360px)}
+.slide-card .host-media-audio{width:100%;box-sizing:border-box}
