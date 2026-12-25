@@ -1222,9 +1222,17 @@ body.has-theme-scene{background:transparent!important;background-image:none!impo
 .decor-fall.confetti{border-radius:1px;transform:skew(20deg)}
 .decor-fall.spark{clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);border-radius:0;scale:1.6}
 .decor-fall.heart{clip-path:polygon(50% 100%,0 45%,0 18%,22% 0,50% 18%,78% 0,100% 18%,100% 45%);border-radius:0;scale:1.6}
-.decor-branch{position:absolute;bottom:0;width:clamp(100px,17vw,230px)}
-.decor-branch svg{display:block;width:100%;transform:scaleY(-1)}
-.decor-branch.left{left:0}.decor-branch.right{right:0;transform:scaleX(-1)}
 @keyframes decorFall{to{transform:translate(30px,110vh) rotate(300deg)}}
 @keyframes decorGlow{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.decor-fall{display:none}.decor-lights i{animation:none}}
+
+/* Feestachtergrond: effen kleur, grote vormen en een landschap, achter de inhoud */
+body.has-season.theme-classic{background:var(--season-bg)!important}
+#app{position:relative;z-index:1}
+.decor-scene{display:none;position:absolute;left:0;right:0;bottom:0;height:clamp(150px,24vw,320px)}
+.decor-scene svg{display:block;width:100%;height:100%}
+body.theme-classic .decor-scene{display:block}
+#season-decor{z-index:0}
+body.theme-classic #season-decor:before{content:"▲";position:absolute;left:6%;top:24%;font-size:110px;color:#fff;opacity:.08;transform:rotate(-18deg)}
+body.theme-classic #season-decor:after{content:"◆";position:absolute;right:8%;top:30%;font-size:130px;color:#fff;opacity:.08}
+.decor-lights{top:58px}
