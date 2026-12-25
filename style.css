@@ -1212,9 +1212,19 @@ body.has-theme-scene{background:transparent!important;background-image:none!impo
 
 /* Feest- en seizoensdecoratie (blokkeert geen klikken) */
 #season-decor{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:40}
-.decor-garland{display:flex;justify-content:space-around;border-top:3px solid rgba(255,255,255,.45);white-space:nowrap;font-size:11px;line-height:12px;opacity:.9}
-.decor-fall{position:absolute;top:-30px;font-style:normal;font-size:18px;opacity:.65;animation:decorFall linear infinite}
-.decor-corner{position:absolute;bottom:8px;font-size:clamp(34px,7vw,72px);opacity:.85}
-.decor-corner.left{left:10px}.decor-corner.right{right:10px}
-@keyframes decorFall{to{transform:translateY(110vh) rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.decor-fall{display:none}}
+.decor-lights{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-around}
+.decor-lights i{position:relative;width:7px;height:10px;margin-top:4px;border-radius:50%;background:var(--c);box-shadow:0 0 8px 2px var(--c);animation:decorGlow 2.7s ease-in-out infinite}
+.decor-lights i:nth-child(even){margin-top:8px}
+.decor-lights i:before{content:"";position:absolute;left:1px;top:-4px;width:5px;height:5px;background:#3b4a3f;border-radius:1px}
+.decor-fall{position:absolute;top:-20px;background:var(--c);border-radius:50%;opacity:.7;animation:decorFall linear infinite}
+.decor-fall.snow{filter:blur(.7px)}
+.decor-fall.leaf,.decor-fall.petal{border-radius:100% 0}
+.decor-fall.confetti{border-radius:1px;transform:skew(20deg)}
+.decor-fall.spark{clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);border-radius:0;scale:1.6}
+.decor-fall.heart{clip-path:polygon(50% 100%,0 45%,0 18%,22% 0,50% 18%,78% 0,100% 18%,100% 45%);border-radius:0;scale:1.6}
+.decor-branch{position:absolute;bottom:0;width:clamp(100px,17vw,230px)}
+.decor-branch svg{display:block;width:100%;transform:scaleY(-1)}
+.decor-branch.left{left:0}.decor-branch.right{right:0;transform:scaleX(-1)}
+@keyframes decorFall{to{transform:translate(30px,110vh) rotate(300deg)}}
+@keyframes decorGlow{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.decor-fall{display:none}.decor-lights i{animation:none}}
