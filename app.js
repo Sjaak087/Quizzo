@@ -1,6 +1,6 @@
 /* QUIZZO V80: exact V67 images embedded in this file to eliminate GitHub Pages 404s. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=116;
+const QUIZZO_BUILD_VERSION=118;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -35,6 +35,12 @@ let user=null, offset=0, unsub=null, timer=null;
 let G=null, CODE="", HOST=false, busy=false, lastKey="";
 let scoreSnapshot={}, rankSnapshot={}, boardAnim=null, lastPaintState="";
 let Q=null, QID=null, ADMIN_EDIT=null, joinCode=null, SEL=-1, tab="join", mode="login";
+
+// Gasten (zonder account) krijgen een eigen speler-ID zodat ze kunnen meespelen.
+let guestId="";
+try{guestId=localStorage.getItem("quizzo_guest")||""}catch(_){}
+if(!/^guest_[a-z0-9]+$/.test(guestId)){guestId="guest_"+Math.random().toString(36).slice(2,12);try{localStorage.setItem("quizzo_guest",guestId)}catch(_){}}
+const playerId=()=>user?.uid||guestId;
 
 // Core utility helpers used throughout the app.
 const now=()=>Date.now()+Number(offset||0);
@@ -297,7 +303,7 @@ function rerenderAvatarPicker(){
 act.pickAvatar=d=>{avatarDraft.avatar=clampIndex(d.index,AVATAR_COUNT);rerenderAvatarPicker()};
 act.avatarDone=()=>{const p=normalizeProfile(avatarDraft);saveProfile(p);const cb=avatarPickerCallback;avatarPickerCallback=null;document.querySelector('.avatar-modal')?.remove();document.body.classList.remove('avatar-picker-open');cb?.(p)};
 act.closeAvatarPicker=()=>{avatarPickerCallback=null;document.querySelector('.avatar-modal')?.remove();document.body.classList.remove('avatar-picker-open')};
-act.customizeAvatar=()=>{if(!G||!CODE)return;const cur=G.players?.[user.uid]||savedProfile();openAvatarPicker(cur,p=>{update(ref(db,`games/${CODE}/players/${user.uid}`),p).then(()=>toast('Avatar bijgewerkt!'),e=>toast(em(e)) )},'Avatar aanpassen')};
+act.customizeAvatar=()=>{if(!G||!CODE)return;const cur=G.players?.[playerId()]||savedProfile();openAvatarPicker(cur,p=>{update(ref(db,`games/${CODE}/players/${playerId()}`),p).then(()=>toast('Avatar bijgewerkt!'),e=>toast(em(e)) )},'Avatar aanpassen')};
 document.addEventListener('input',e=>{if(e.target?.id!=='avatarSearch')return;avatarPickerSearch=e.target.value||'';const grid=document.querySelector('.avatar-catalog-grid');if(grid)grid.innerHTML=avatarChoiceMarkup()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.avatar-modal'))act.closeAvatarPicker()});
 
@@ -335,7 +341,7 @@ function authView(){
  <input name="e" type="${reg?"email":"text"}" placeholder="${reg?"E-mailadres":"Gebruikersnaam of e-mailadres"}" required>
  <input name="p" type="password" placeholder="Wachtwoord (minimaal 6 tekens)" required minlength="6">
  <button class="btn b">${reg?"Registreren":"Inloggen"}</button>
- <a class="link" data-a="mode">${reg?"Heb je al een account? Inloggen":"Nog geen account? Registreren"}</a></form></div>`;
+ <a class="link" data-a="mode">${reg?"Heb je al een account? Inloggen":"Nog geen account? Registreren"}</a><a class="link" data-a="home">← Terug naar quiz joinen</a></form></div>`;
  $("#af").onsubmit=async ev=>{ev.preventDefault();const f=new FormData(ev.target),id=f.get("e").trim(),pw=f.get("p"),btn=ev.target.querySelector("button");btn.disabled=true;
   try{
    if(reg){const name=f.get("u").trim(),key=userKey(name);
@@ -356,11 +362,13 @@ act.out=()=>{localStorage.removeItem("quizzo_user");user=null;tab="join";home()}
 
 /* ---------- Home ---------- */
 function home(){
- cleanup();Q=null;joinCode=null;if(!user)return authView();
- A.innerHTML=`<header><b class="logo s">Quizzo!</b><span class="hr"><button class="btn w sm ib" data-a="log" title="Updatelog" aria-label="Updatelog">📢</button><button class="btn w sm" data-a="admin" title="Sitebeheer">⚙ ${ADM?"Sitebeheer actief":"Sitebeheer"}</button><button class="btn w sm" data-a="menu">${esc(user.displayName||user.email)} ▾</button></span></header>
- <nav class="tabs">${[["join","Quiz joinen"],["discover","Ontdek quizzen"],["make","Quiz maken"],["mine","Gemaakte quizzen"],...(ADM?[["admin","Sitebeheer"]]:[])].map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${tab==k?"on":""}">${l}</button>`).join("")}</nav><main id="tc" class="wrap"></main>`;
+ cleanup();Q=null;joinCode=null;if(!user)tab="join";
+ A.innerHTML=`<header><b class="logo s">Quizzo!</b><span class="hr"><button class="btn w sm ib" data-a="log" title="Updatelog" aria-label="Updatelog">📢</button><button class="btn w sm" data-a="admin" title="Sitebeheer">⚙ ${ADM?"Sitebeheer actief":"Sitebeheer"}</button>${user?`<button class="btn w sm" data-a="menu">${esc(user.displayName||user.email)} ▾</button>`:`<button class="btn w sm" data-a="login">Inloggen</button>`}</span></header>
+ <nav class="tabs">${[["join","Quiz joinen"],["discover","Ontdek quizzen"],["make","Quiz maken"],["mine","Gemaakte quizzen"],...(ADM?[["admin","Sitebeheer"]]:[])].map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${tab==k?"on":""}">${!user&&k!=="join"?"🔒 ":""}${l}</button>`).join("")}</nav><main id="tc" class="wrap"></main>`;
  tabView()}
-act.tab=d=>{tab=d.k;joinCode=null;home()};
+act.tab=d=>{tab=d.k;joinCode=null;if(!user&&tab!=="join"){mode="login";return authView()}home()};
+act.login=()=>{tab="join";mode="login";authView()};
+act.home=()=>{tab="join";home()};
 async function tabView(){
  const c=$("#tc");
  if(tab=="admin"){
@@ -370,7 +378,7 @@ async function tabView(){
   return renderAdminDashboard();
  }
  if(tab=="join"){
-  c.innerHTML=joinCode?`<div class="card narrow"><h2>Kies je naam</h2><input id="nm" maxlength="20" placeholder="Jouw naam" value="${esc(user.displayName||"")}"><button class="btn g" data-a="enter">Meedoen</button></div>`
+  c.innerHTML=joinCode?`<div class="card narrow"><h2>Kies je naam</h2><input id="nm" maxlength="20" placeholder="Jouw naam" value="${esc(user?.displayName||"")}"><button class="btn g" data-a="enter">Meedoen</button></div>`
   :`<div class="card narrow"><h2>Quiz joinen</h2><input id="code" inputmode="numeric" maxlength="6" placeholder="Spelcode"><button class="btn b" data-a="check">Verder</button></div>`;
   return;
  }
@@ -430,7 +438,7 @@ act.check=async()=>{const c=$("#code").value.trim();if(!c)return;
  joinCode=c;tabView()};
 act.enter=async()=>{const n=$("#nm").value.trim();if(!n)return toast("Vul een naam in.");
  const s=await get(ref(db,"games/"+joinCode)).catch(()=>null);if(!s?.exists()||s.val().state!="lobby")return toast("Deze quiz is niet meer beschikbaar."),home();
- const profile=randProfile();saveProfile(profile);await set(ref(db,`games/${joinCode}/players/${user.uid}`),{name:n,score:0,...profile}).catch(e=>toast(em(e)));run(joinCode,false)};
+ const profile=randProfile();saveProfile(profile);await set(ref(db,`games/${joinCode}/players/${playerId()}`),{name:n,score:0,...profile}).catch(e=>toast(em(e)));run(joinCode,false)};
 act.create=()=>{const n=$("#qn").value.trim();if(!n)return toast("Geef je quiz eerst een naam.");
  Q={title:n,description:"",theme:"classic",public:true,questions:[]};QID=null;ADMIN_EDIT=null;SEL=-1;editorView()};
 act.edit=async d=>{const v=(await get(ref(db,`quizzes/${user.uid}/${d.id}`))).val();
@@ -699,7 +707,9 @@ function tick(){
  if(el)el.textContent=Math.max(0,Math.ceil(ms/1000));
  const b=$("#tb");setTimerBar(b,ms/(q.time*1000));
  if(HOST&&(ms<=0||(P().length&&Object.keys(ANS()).length>=P().length)))reveal()}
-async function reveal(){if(busy)return;busy=true;const q=QS()[G.q];
+async function reveal(){if(busy)return;busy=true;
+ try{
+ const q=QS()[G.q];
  const ans=(await get(ref(db,`games/${CODE}/answers/${G.q}`))).val()||{},u={state:"reveal"};
  P().forEach(p=>{
   const a=ans[p.id];
@@ -717,7 +727,8 @@ async function reveal(){if(busy)return;busy=true;const q=QS()[G.q];
   u[`players/${p.id}/earnedPoints`]=earned;
   u[`players/${p.id}/score`]=(p.score||0)+earned
  });
- await update(ref(db,"games/"+CODE),u)}
+ await update(ref(db,"games/"+CODE),u)
+ }catch(e){toast(em(e))}finally{busy=false}}
 act.start=()=>{const q=QS()[0];return q?.type==="dia"?update(ref(db,"games/"+CODE),{state:"slide",q:0,countdownStartedAt:null,startedAt:serverTimestamp()}):update(ref(db,"games/"+CODE),{state:"countdown",q:0,countdownStartedAt:serverTimestamp(),startedAt:null})};
 const startQuestion=(ni)=>{
  if(ni>=QS().length)return remove(ref(db,"games/"+CODE));
@@ -740,9 +751,9 @@ act.next=()=>{
  if(G.state=="board")return startQuestion(G.q+1);
 };
 act.close=()=>remove(ref(db,"games/"+CODE));
-act.ans=d=>{if(HOST&&G.mode!=="solo")return;if(G.state!="question"||now()>end()||ANS()[user.uid])return;const q=QS()[G.q];if(q.type==="typing")return act.typingSubmit();if(q.type==="slider")return act.sliderSubmit();set(ref(db,`games/${CODE}/answers/${G.q}/${user.uid}`),{c:+d.i,t:now()})};
-act.sliderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[user.uid]||QS()[G.q]?.type!=="slider")return;const input=$("#sliderInput");if(input)set(ref(db,`games/${CODE}/answers/${G.q}/${user.uid}`),{v:+input.value,t:now()})};
-act.typingSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[user.uid]||!isTyping())return;const input=$("#typingInput");const value=input?.value?.trim()||"";if(!value)return toast("Typ eerst een antwoord in.");set(ref(db,`games/${CODE}/answers/${G.q}/${user.uid}`),{v:value,t:now()})};
+act.ans=d=>{if(HOST&&G.mode!=="solo")return;if(G.state!="question"||now()>end()||ANS()[playerId()])return;const q=QS()[G.q];if(q.type==="typing")return act.typingSubmit();if(q.type==="slider")return act.sliderSubmit();set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{c:+d.i,t:now()})};
+act.sliderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||QS()[G.q]?.type!=="slider")return;const input=$("#sliderInput");if(input)set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:+input.value,t:now()})};
+act.typingSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||!isTyping())return;const input=$("#typingInput");const value=input?.value?.trim()||"";if(!value)return toast("Typ eerst een antwoord in.");set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:value,t:now()})};
 document.addEventListener("submit",e=>{if(e.target?.id==="typingForm"){e.preventDefault();act.typingSubmit()}});
 const sorted=()=>P().sort((a,b)=>(b.score||0)-(a.score||0));
 function rankMap(scores){return Object.fromEntries(P().sort((a,b)=>(scores[b.id]??(b.score||0))-(scores[a.id]??(a.score||0))).map((p,i)=>[p.id,i+1]))}
@@ -763,13 +774,12 @@ function boardRows(list){
 
 function paint(){
  applyTheme(G?.quiz?.theme||"classic");
- if(G.state!="reveal"&&G.state!="countdown"&&G.state!="slide")busy=false;
- const avatarKey=P().map(p=>`${p.id}:${p.avatar}`).join("|");const key=[G.state,G.q,P().length,avatarKey,HOST?Object.keys(ANS()).length:ANS()[user.uid]?1:0].join();if(key==lastKey)return;
+ const avatarKey=P().map(p=>`${p.id}:${p.avatar}`).join("|");const key=[G.state,G.q,P().length,avatarKey,HOST?Object.keys(ANS()).length:ANS()[playerId()]?1:0].join();if(key==lastKey)return;
  const prevState=lastPaintState,prevScores={...scoreSnapshot},prevRanks={...rankSnapshot};
  lastKey=key;lastPaintState=G.state;
  const currentScores=currentScoreMap();
  if(G.state==="reveal"&&prevState==="question")boardAnim={from:prevScores,ranks:prevRanks};
- const q=G.state=="lobby"?null:QS()[G.q],me=G.players?.[user.uid],rank=sorted().findIndex(p=>p.id==user.uid)+1,SOLO=G.mode=="solo";
+ const q=G.state=="lobby"?null:QS()[G.q],me=G.players?.[playerId()],rank=sorted().findIndex(p=>p.id==playerId())+1,SOLO=G.mode=="solo";
  const tiles=(cls,rev)=>{
  if(q.type==="slider"){
   const si=sliderInfo(q),correct=sliderCorrectValue(q),players=P().map(p=>({p,a:ANS()[p.id]})).filter(x=>Number.isFinite(Number(x.a?.v)));
@@ -829,7 +839,7 @@ function paint(){
   if(G.state=="lobby")h=`<div class="center"><div class="game-avatar-large">${avatarMarkup(me,104)}</div><div class="big-msg">Je zit erin, ${esc(me?.name)}!</div><p>Wachten tot de host het spel start</p><button class="btn w" data-a="customizeAvatar">🎨 Avatar aanpassen</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
-  else if(G.state=="question")h=ANS()[user.uid]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
+  else if(G.state=="question")h=ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
   else if(G.state=="reveal")h=phoneSuccess(SOLO?(G.q+1<QS().length?(q.leaderboard===false?"Volgende vraag":"Naar tussenstand"):"Podium bekijken"):"");
   else if(G.state=="board")h=SOLO?`<div class="center leaderboard solo-board"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}<button class="btn b" data-a="next">Volgende vraag</button></div>`:`<div class="center"><div class="big-msg">Plek ${rank}</div><div>${me?.score||0} punten</div></div>`;
   else if(SOLO){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><button class="btn r" data-a="close">Terug naar mijn quizzen</button></div>`;}
