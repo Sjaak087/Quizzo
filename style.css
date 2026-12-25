@@ -1324,3 +1324,134 @@ body.theme-classic #season-decor:after{content:"◆";position:absolute;right:8%;
 @media(max-width:700px){
  .aanduider-map{border-width:3px!important;border-radius:10px!important}
 }
+
+/* Open vragen en polls zonder puntentelling */
+.opinion-editor{display:grid;gap:18px;padding:clamp(20px,3vw,34px)}
+.opinion-editor .qbig{width:100%;box-sizing:border-box}
+.opinion-open,.opinion-poll{display:inline-flex;align-items:center;gap:8px;width:max-content;max-width:100%;padding:9px 13px;border-radius:12px;font-weight:900;letter-spacing:.04em;background:#eee8ff;color:#5630a8}
+.opinion-poll{background:#e5f1ff;color:#245a91}
+.opinion-no-points{display:inline-flex;flex-direction:column;gap:4px;padding:12px 15px;border-radius:13px;background:rgba(102,83,145,.08);color:var(--ink,#30214d);font-weight:800}
+.opinion-no-points b{font-size:17px}
+.opinion-no-points small{font-size:12px;line-height:1.45;color:var(--muted,#756d83);font-weight:600}
+.opinion-editor-note{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid rgba(115,89,170,.15);border-radius:16px;background:rgba(115,89,170,.055)}
+.opinion-editor-note>span{font-size:25px}
+.opinion-editor-note div{display:grid;gap:5px}
+.opinion-editor-note small,.opinion-muted{color:var(--muted,#756d83);line-height:1.5}
+.opinion-options-editor{display:grid;gap:13px}
+.opinion-option-list{display:grid;gap:9px}
+.opinion-option-row{display:grid;grid-template-columns:34px minmax(0,1fr) 42px;align-items:center;gap:10px}
+.opinion-option-row input{width:100%;min-width:0;box-sizing:border-box}
+.opinion-option-row .typing-index{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:rgba(102,83,145,.1);font-weight:900}
+.opinion-player{width:min(980px,94vw);margin:0 auto;padding:clamp(22px,4vw,48px);box-sizing:border-box}
+.opinion-submit-form{display:grid;gap:12px;margin:12px 0}
+.opinion-submit-form textarea{width:100%;min-height:110px;box-sizing:border-box;padding:16px;border:2px solid rgba(108,80,155,.22);border-radius:15px;background:#fff;color:#2e2342;font:600 16px/1.5 Montserrat,system-ui,sans-serif;resize:vertical}
+.opinion-submit-form textarea:focus,.opinion-option-row input:focus{outline:none;border-color:#7657e8;box-shadow:0 0 0 3px rgba(118,87,232,.12)}
+.opinion-submit{min-height:52px;font-weight:900}
+.opinion-own-answers{display:grid;gap:10px;margin-top:12px}
+.opinion-response-list{display:grid;gap:8px}
+.opinion-response-row{display:flex;gap:12px;align-items:flex-start;padding:11px 13px;border-radius:12px;background:rgba(102,83,145,.07)}
+.opinion-response-row span,.opinion-result-number{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:#eee8ff;color:#5630a8;font-weight:900}
+.opinion-response-row p,.opinion-result-answer p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.opinion-poll-options{display:grid;gap:12px;margin:24px auto;width:min(760px,100%)}
+.opinion-poll-choice{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:14px 18px;border:2px solid rgba(95,75,140,.18);border-radius:17px;background:#fff;color:#2e2342;text-align:left;font:800 17px Montserrat,system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 0 rgba(50,30,80,.055);transition:transform .15s,border-color .15s,box-shadow .15s}
+.opinion-poll-choice:hover{transform:translateY(-2px);border-color:#7657e8;box-shadow:0 7px 0 rgba(50,30,80,.07)}
+.opinion-choice-letter{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:#eee8ff;color:#5630a8;font-weight:900}
+.opinion-choice-arrow{margin-left:auto;font-size:26px;color:#8a7aab}
+.opinion-voted{padding:clamp(28px,5vw,60px);gap:12px}
+.opinion-voted p{max-width:540px;margin:0 auto 15px;color:var(--muted,#756d83);line-height:1.5}
+.opinion-live-panel{display:grid;gap:12px;margin:20px auto;padding:20px;width:min(900px,100%);box-sizing:border-box;border-radius:18px;background:rgba(255,255,255,.07);text-align:left}
+.opinion-live-panel>span{color:var(--muted,#a9a0b7);font-weight:700}
+.opinion-live-list{display:grid;gap:8px;max-height:300px;overflow:auto}
+.opinion-live-list>div{padding:11px 13px;border-radius:11px;background:rgba(255,255,255,.07)}
+.opinion-live-list p{margin:5px 0 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.opinion-live-poll{display:grid;gap:8px}
+.opinion-live-poll>div{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.07)}
+.opinion-results{width:min(1000px,96vw);margin:20px auto;padding:clamp(22px,4vw,44px);box-sizing:border-box}
+.opinion-results h1{margin:10px 0 18px}
+.opinion-results-count{margin:0 0 20px;padding:12px 15px;border-radius:12px;background:rgba(112,91,157,.1);font-weight:800}
+.opinion-result-list{display:grid;gap:10px;max-height:min(55vh,620px);overflow:auto;text-align:left}
+.opinion-result-answer{display:flex;align-items:flex-start;gap:13px;padding:13px 15px;border-radius:13px;background:rgba(112,91,157,.07)}
+.opinion-result-answer>div{min-width:0}
+.opinion-poll-results{display:grid;gap:16px;text-align:left}
+.opinion-poll-result{display:grid;gap:8px;padding:15px 16px;border:1px solid rgba(112,91,157,.16);border-radius:15px;background:rgba(255,255,255,.07)}
+.opinion-poll-result-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.opinion-poll-result-head span{white-space:nowrap;font-weight:800;color:var(--muted,#756d83)}
+.opinion-poll-bar{height:13px;overflow:hidden;border-radius:999px;background:rgba(112,91,157,.13)}
+.opinion-poll-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#6a4ed1,#3d9bce);transition:width .35s ease}
+.opinion-poll-result small{color:var(--muted,#756d83);line-height:1.5;overflow-wrap:anywhere}
+.opinion-next{margin:18px auto 0;min-width:190px;min-height:48px}
+.solo-question-next{display:block;margin:20px auto 30px;min-width:220px;min-height:52px}
+.preview-no-points{margin-top:9px;padding:8px 11px;border-radius:9px;background:rgba(112,91,157,.09);font-weight:800;color:var(--muted,#756d83)}
+@media(max-width:640px){.opinion-poll-result-head{align-items:flex-start;flex-direction:column;gap:4px}.opinion-player{width:100%;padding:20px 14px}.opinion-poll-choice{min-height:60px;font-size:15px}.opinion-results{width:100%;padding:22px 14px}.opinion-option-row{grid-template-columns:28px minmax(0,1fr) 38px}}
+
+
+/* Quizzo v129: WhatsApp-inspired vertical poll choices. */
+.poll-player .opinion-poll-options{
+ display:flex!important;
+ flex-direction:column!important;
+ align-items:stretch!important;
+ gap:10px!important;
+ width:min(760px,100%)!important;
+ margin:24px auto 18px!important;
+}
+.poll-player .opinion-poll-choice{
+ appearance:none!important;
+ -webkit-appearance:none!important;
+ box-sizing:border-box!important;
+ display:flex!important;
+ flex-direction:row!important;
+ align-items:center!important;
+ justify-content:flex-start!important;
+ gap:13px!important;
+ width:100%!important;
+ min-width:0!important;
+ min-height:64px!important;
+ margin:0!important;
+ padding:14px 17px!important;
+ border:1.5px solid #dce5e2!important;
+ border-radius:16px!important;
+ background:#fff!important;
+ color:#26332f!important;
+ text-align:left!important;
+ white-space:normal!important;
+ font:700 16px/1.4 Montserrat,system-ui,sans-serif!important;
+ box-shadow:0 2px 6px rgba(25,55,43,.07)!important;
+ cursor:pointer!important;
+ transition:background .16s ease,border-color .16s ease,box-shadow .16s ease,transform .16s ease!important;
+}
+.poll-player .opinion-poll-choice:hover{
+ background:#f4faf6!important;
+ border-color:#81b99b!important;
+ box-shadow:0 4px 11px rgba(25,92,57,.10)!important;
+ transform:translateY(-1px)!important;
+}
+.poll-player .opinion-poll-choice:active{transform:scale(.99)!important}
+.poll-player .opinion-poll-choice:focus-visible{
+ outline:3px solid rgba(37,161,101,.28)!important;
+ outline-offset:2px!important;
+}
+.poll-player .opinion-choice-radio{
+ position:relative!important;
+ display:block!important;
+ flex:0 0 22px!important;
+ width:22px!important;
+ height:22px!important;
+ box-sizing:border-box!important;
+ border:2px solid #9aaba3!important;
+ border-radius:50%!important;
+ background:#fff!important;
+}
+.poll-player .opinion-poll-choice:hover .opinion-choice-radio{border-color:#268b5a!important}
+.poll-player .opinion-choice-label{
+ display:block!important;
+ flex:1 1 auto!important;
+ min-width:0!important;
+ overflow-wrap:anywhere!important;
+ color:inherit!important;
+ font:inherit!important;
+}
+@media(max-width:640px){
+ .poll-player .opinion-poll-options{gap:9px!important;margin:18px auto 14px!important}
+ .poll-player .opinion-poll-choice{min-height:58px!important;padding:12px 14px!important;font-size:15px!important;border-radius:14px!important}
+ .poll-player .opinion-choice-radio{flex-basis:21px!important;width:21px!important;height:21px!important}
+}
