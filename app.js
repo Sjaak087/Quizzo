@@ -1,6 +1,6 @@
 /* QUIZZO V80: exact V67 images embedded in this file to eliminate GitHub Pages 404s. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=118;
+const QUIZZO_BUILD_VERSION=119;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -846,6 +846,11 @@ function paint(){
   else if(G.state==="end"){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><p>Wachten tot de host de quiz afsluit...</p></div>`;}
   else h=`<div class="center"><div class="big-msg">${rank<=3?["🥇","🥈","🥉"][rank-1]:""} Plek ${rank}</div><div>${me?.score||0} punten</div><p>Wachten tot de host afsluit...</p></div>`}
  A.innerHTML=h;
+ // Vraagteller voor de host (dia's tellen niet mee als vraag)
+ if(HOST&&!SOLO&&q&&q.type!=="dia"&&["countdown","question","reveal"].includes(G.state)){
+  const nr=QS().slice(0,G.q+1).filter(x=>x.type!=="dia").length,total=QS().filter(x=>x.type!=="dia").length;
+  A.insertAdjacentHTML("afterbegin",`<div class="q-counter">Vraag ${nr} / ${total}</div>`);
+ }
  if(G.state==="countdown"&&q.type!=="dia"&&q.doublePoints){setTimeout(()=>$(".countdown-title.after-bonus")?.classList.add("title-live"),DOUBLE_BONUS_INTRO_MS)}
  if(G.state==="board"||G.state==="end")setTimeout(animateLeaderboard,20);
  scoreSnapshot=currentScoreMap();rankSnapshot=rankMap(scoreSnapshot);
