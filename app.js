@@ -1,6 +1,6 @@
 /* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=126;
+const QUIZZO_BUILD_VERSION=128;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -476,6 +476,8 @@ function publicQuestionHtml(q,i){
  }
  if(q.type==='slider'){const si=sliderInfo(q);return '<article class="preview-q preview-slider"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">↔️ SCHUIFREGELAAR</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Schuifvraag')+'</h3><p>'+esc(String(q.start||1))+' → '+esc(String(q.end||100))+'</p><div class="preview-points">Max. 1000 punten · vooral gebaseerd op hoe dicht je bij het juiste getal zit</div></article>';}
  if(q.type==='aanduider'){const mapName=AANDUIDER_MAPS[q.mapKey]?.label||"kaart";return '<article class="preview-q preview-aanduider"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">🎯 AANDUIDER</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Wijs de locatie aan')+'</h3><p>Kaart: '+esc(mapName)+' · spelers wijzen een locatie aan op de kaart</p><div class="preview-points">1000 punten bij een aanwijzing binnen het omlijnde gebied</div></article>';}
+ if(q.type==='open')return '<article class="preview-q preview-opinion"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type opinion-open">✍️ OPEN VRAAG</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Open vraag')+'</h3><p>Spelers kunnen onbeperkt antwoorden insturen.</p><div class="preview-no-points">Geen punten</div></article>';
+ if(q.type==='poll')return '<article class="preview-q preview-opinion"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type opinion-poll">📊 POLL</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Poll')+'</h3><p>'+arr(q.a).map(x=>esc(x)).join(' · ')+'</p><div class="preview-no-points">Geen punten · stopt als iedereen gestemd heeft</div></article>';
  if(q.type==='typing'){
   const good=arr(q.a).filter(x=>String(x??'').trim()).map((a,j)=>'<div class="preview-answer-row"><span>'+(j+1)+'</span>'+esc(a)+'</div>').join('');
   return '<article class="preview-q preview-typing"><div class="preview-q-top"><span class="preview-number">'+n+'</span><span class="preview-type typing">⌨️ TYPEN</span><span class="preview-time">'+time+'s</span></div><h3>'+esc(q.text||'Typvraag')+'</h3><div class="preview-answer-label">Goede antwoorden</div><div class="preview-answer-list">'+(good||'<div class="preview-empty">Geen antwoorden ingesteld</div>')+'</div><div class="preview-points">'+doubleText+'max. 1000 punten · aftrek op milliseconde</div></article>';
@@ -517,7 +519,7 @@ act.play=async d=>{
 };
 
 /* ---------- Editor ---------- */
-const newQ=(type="quiz")=>type==="aanduider"?{type:"aanduider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],mapKey:"netherlands",targetPolygon:[]}:type==="tf"?{type:"tf",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["Waar","Niet waar"],correct:-1}:type==="dia"?{type:"dia",text:"",info:"",time:10,points:1000,doublePoints:false,leaderboard:true,a:[],correct:-1}:type==="typing"?{type:"typing",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:[""],correct:-1}:type==="slider"?{type:"slider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],start:1,end:100,correctValue:50,correctStep:-1}:{type:"quiz",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["","","",""],correct:-1};
+const newQ=(type="quiz")=>type==="open"?{type:"open",text:"",time:30,points:0,doublePoints:false,leaderboard:false,a:[]}:type==="poll"?{type:"poll",text:"",time:30,points:0,doublePoints:false,leaderboard:false,a:["",""]}:type==="aanduider"?{type:"aanduider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],mapKey:"netherlands",targetPolygon:[]}:type==="tf"?{type:"tf",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["Waar","Niet waar"],correct:-1}:type==="dia"?{type:"dia",text:"",info:"",time:10,points:1000,doublePoints:false,leaderboard:true,a:[],correct:-1}:type==="typing"?{type:"typing",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:[""],correct:-1}:type==="slider"?{type:"slider",text:"",time:30,points:1000,doublePoints:false,leaderboard:true,a:[],start:1,end:100,correctValue:50,correctStep:-1}:{type:"quiz",text:"",time:20,points:1000,doublePoints:false,leaderboard:true,a:["","","",""],correct:-1};
 const niceSliderStep=v=>{const n=Math.max(1,Number(v)||1);const p=10**Math.floor(Math.log10(n));const base=n/p;const m=base<=1?1:base<=2?2:base<=5?5:10;return Math.max(1,Math.round(m*p))};
 const sliderNiceCandidates=()=>{const out=[];for(let e=0;e<=15;e++){const p=10**e;out.push(p,2*p,5*p)}return [...new Set(out)].sort((a,b)=>b-a)};
 const sliderInfo=q=>{
@@ -572,13 +574,35 @@ const AANDUIDER_VECTOR_MAPS={
    [[53.48,4.70],[53.42,4.85],[53.37,5.05],[53.31,5.18],[53.26,5.02],[53.32,4.79]],
    [[53.02,4.72],[52.98,4.82],[52.95,5.04],[52.98,5.17],[53.03,5.02]]
   ],
+  // Provinciegrenzen (12 provincies): lichte, duidelijke scheidslijnen in dezelfde Kahoot-kaartstijl.
   borders:[
-   [[53.35,5.15],[52.95,5.18],[52.72,5.20],[52.49,5.18]],
-   [[52.95,4.18],[52.82,4.60],[52.70,5.02],[52.48,5.34],[52.30,5.62]],
-   [[52.70,3.80],[52.56,4.12],[52.38,4.47],[52.17,4.82],[51.99,5.18]],
-   [[52.25,5.98],[52.02,5.93],[51.79,5.93],[51.57,5.83]],
-   [[51.89,4.18],[51.80,4.53],[51.68,4.88],[51.56,5.16]],
-   [[51.43,4.20],[51.28,4.52],[51.08,4.78],[50.91,5.10]]
+   // Groningen - Drenthe
+   [[53.28,6.40],[53.17,6.43],[53.08,6.48],[52.99,6.56]],
+   // Friesland - Drenthe
+   [[53.14,6.12],[53.06,6.22],[52.98,6.31],[52.91,6.39],[52.86,6.44]],
+   // Friesland - Overijssel
+   [[52.96,5.76],[52.84,5.83],[52.73,5.91],[52.63,6.00]],
+   // Drenthe - Overijssel
+   [[52.91,6.51],[52.80,6.46],[52.68,6.39],[52.56,6.34]],
+   // Overijssel - Gelderland
+   [[52.56,6.29],[52.44,6.32],[52.30,6.34],[52.16,6.28]],
+   // Noord-Holland - Flevoland / Flevoland - Gelderland
+   [[52.78,5.10],[52.72,5.34],[52.61,5.52],[52.47,5.63]],
+   [[52.48,5.47],[52.37,5.54],[52.25,5.58],[52.13,5.55]],
+   // Noord-Holland - Utrecht
+   [[52.35,4.89],[52.27,4.97],[52.18,5.03],[52.08,5.08]],
+   // Noord-Holland - Zuid-Holland
+   [[52.23,4.77],[52.10,4.80],[51.96,4.84],[51.85,4.87]],
+   // Utrecht - Gelderland / Utrecht - Zuid-Holland
+   [[52.14,5.23],[52.06,5.31],[51.96,5.37],[51.85,5.43]],
+   [[52.08,4.94],[51.98,5.01],[51.89,5.10]],
+   // Gelderland - Noord-Brabant
+   [[51.95,5.49],[51.82,5.47],[51.69,5.44],[51.56,5.42]],
+   // Zuid-Holland - Zeeland / Noord-Brabant
+   [[51.86,4.43],[51.74,4.48],[51.62,4.52]],
+   [[51.72,4.76],[51.63,4.86],[51.54,4.98]],
+   // Noord-Brabant - Limburg
+   [[51.45,5.43],[51.34,5.51],[51.23,5.59],[51.10,5.84]]
   ],
   roads:[[[53.2,6.2],[52.9,5.9],[52.5,5.4],[52.1,5.1],[51.9,4.5],[51.5,4.3]],[[52.9,4.5],[52.5,4.8],[52.1,5.1],[51.8,5.6],[51.2,5.7]]],
   trees:[[53.1,6.0],[52.8,5.8],[52.5,6.1],[52.3,5.9],[52.0,5.7],[51.8,5.3],[51.6,5.0],[51.2,5.6],[52.6,4.2]],
@@ -665,6 +689,22 @@ function loadAanduiderCountryData(){
  }
  return aanduiderCountryDataPromise;
 }
+// Actuele, vereenvoudigde provinciepolygonen (CBS/PDOK, WGS84) voor de Nederlandse kaart.
+// De kaart wordt als één GeoJSON-bestand geladen; er worden geen rastertegels gebruikt.
+let aanduiderProvinceDataPromise=null;
+function loadAanduiderProvinceData(){
+ if(!aanduiderProvinceDataPromise){
+  const dataUrl='https://raw.githubusercontent.com/cartomap/nl/gh-pages/wgs84/provincie_2026.geojson';
+  aanduiderProvinceDataPromise=fetch(dataUrl,{mode:'cors',cache:'force-cache'}).then(response=>{
+   if(!response.ok)throw new Error(`Provinciegrenzen niet gevonden (${response.status})`);
+   return response.json();
+  }).then(data=>{
+   if(!data||data.type!=='FeatureCollection'||!Array.isArray(data.features)||data.features.length<12)throw new Error('Provinciekaart is ongeldig');
+   return data;
+  }).catch(error=>{aanduiderProvinceDataPromise=null;throw error;});
+ }
+ return aanduiderProvinceDataPromise;
+}
 const AANDUIDER_CONTINENT_FILTER={
  europe:'Europe',africa:'Africa',asia:'Asia',northAmerica:'North America',southAmerica:'South America',oceania:'Oceania'
 };
@@ -702,13 +742,23 @@ function makeAanduiderMap(elementId,mapKey,options={}){
     lineCap:'round',lineJoin:'round'
    })
   }).addTo(map);
-  // Subtle province-like divisions give the Netherlands enough detail for pinning.
+  // Exact province borders for the Netherlands, drawn as clean atlas-style outlines.
   if(mapKey==='netherlands'){
-   const provinceLines=AANDUIDER_VECTOR_MAPS.netherlands.borders||[];
-   provinceLines.forEach(line=>window.L.polyline(line,{
-    pane:'kahootProvincePane',color:'#527792',weight:1.15,opacity:.72,
-    lineCap:'round',lineJoin:'round',interactive:false
-   }).addTo(map));
+   loadAanduiderProvinceData().then(provinceData=>{
+    if(!map.getContainer().isConnected)return;
+    window.L.geoJSON(provinceData,{
+     pane:'kahootProvincePane',interactive:false,smoothFactor:1.15,
+     style:{color:'#294f6b',weight:1.65,opacity:.98,fillColor:'#91b5cf',fillOpacity:0,lineCap:'round',lineJoin:'round'}
+    }).addTo(map);
+    map.invalidateSize({pan:false});
+   }).catch(error=>{
+    console.warn('Provinciegrenzen konden niet worden geladen; interne kaartlijnen worden gebruikt:',error);
+    if(!map.getContainer().isConnected)return;
+    (AANDUIDER_VECTOR_MAPS.netherlands.borders||[]).forEach(line=>window.L.polyline(line,{
+     pane:'kahootProvincePane',color:'#294f6b',weight:1.65,opacity:.95,
+     lineCap:'round',lineJoin:'round',interactive:false
+    }).addTo(map));
+   });
   }
   // Keep the map fully visible if it is placed into a newly rendered quiz panel.
   map.whenReady(()=>map.invalidateSize({pan:false}));
@@ -794,12 +844,12 @@ function initAanduiderReadOnlyMap(elementId,q,players=[]){
  if(bounds.length>=2)map.fitBounds(window.L.latLngBounds(bounds).pad(.22));
 }
 const normalizeQuestion=q=>{
- const base={...q,a:q.type==="dia"||q.type==="slider"||q.type==="aanduider"?[]:arr(q.a),info:q.info||"",time:Number.isInteger(q.time)?q.time:20,points:1000,doublePoints:q.type==="dia"?false:!!q.doublePoints,leaderboard:q.leaderboard!==false};
+ const opinionType=q.type==="open"||q.type==="poll";const base={...q,a:q.type==="dia"||q.type==="slider"||q.type==="aanduider"?[]:arr(q.a),info:q.info||"",time:Number.isInteger(q.time)?q.time:20,points:opinionType?0:1000,doublePoints:opinionType||q.type==="dia"?false:!!q.doublePoints,leaderboard:opinionType?false:q.leaderboard!==false};
  if(q.type==="aanduider")return {...base,mapKey:AANDUIDER_MAPS[q.mapKey]?q.mapKey:"netherlands",targetPolygon:cleanPolygon(q.targetPolygon)};
  if(q.type!=="slider")return base;
  const start=Number.isFinite(Number(q.start))&&Number(q.start)>=1?Math.floor(Number(q.start)):1;const end=Number.isFinite(Number(q.end))&&Number(q.end)>=start?Math.floor(Number(q.end)):Math.max(start,100);const correct=Number.isFinite(Number(q.correctValue))?Number(q.correctValue):50;return {...base,start,end,correctValue:Math.max(start,Math.min(end,correct)),toleranceSteps:sliderToleranceSteps(q),correctStep:Number.isInteger(q.correctStep)?q.correctStep:-1}
 };
-const qOk=q=>q.type==="aanduider"?q.text.trim()&&!!AANDUIDER_MAPS[q.mapKey]&&validAanduiderPolygon(q.targetPolygon)&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="dia"?q.text.trim()&&q.info.trim()&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="typing"?q.text.trim()&&q.a.some(x=>x.trim())&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="slider"?q.text.trim()&&Number.isInteger(Number(q.start))&&Number.isInteger(Number(q.end))&&Number(q.start)>=1&&Number(q.end)>=Number(q.start)&&Number(q.end)<=Number.MAX_SAFE_INTEGER&&Number.isFinite(Number(q.correctValue))&&Number(q.correctValue)>=Number(q.start)&&Number(q.correctValue)<=Number(q.end)&&sliderInfo(q).count>=2&&q.time>=10&&q.time<=120&&Number.isInteger(q.time):q.text.trim()&&q.a.every(x=>x.trim())&&q.correct>=0&&q.time>=5&&q.time<=120&&Number.isInteger(q.time);
+const qOk=q=>q.type==="open"?q.text.trim()&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="poll"?q.text.trim()&&q.a.length>=2&&q.a.length<=8&&q.a.every(x=>String(x??"").trim())&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="aanduider"?q.text.trim()&&!!AANDUIDER_MAPS[q.mapKey]&&validAanduiderPolygon(q.targetPolygon)&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="dia"?q.text.trim()&&q.info.trim()&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="typing"?q.text.trim()&&q.a.some(x=>x.trim())&&q.time>=5&&q.time<=120&&Number.isInteger(q.time):q.type==="slider"?q.text.trim()&&Number.isInteger(Number(q.start))&&Number.isInteger(Number(q.end))&&Number(q.start)>=1&&Number(q.end)>=Number(q.start)&&Number(q.end)<=Number.MAX_SAFE_INTEGER&&Number.isFinite(Number(q.correctValue))&&Number(q.correctValue)>=Number(q.start)&&Number(q.correctValue)<=Number(q.end)&&sliderInfo(q).count>=2&&q.time>=10&&q.time<=120&&Number.isInteger(q.time):q.text.trim()&&q.a.every(x=>x.trim())&&q.correct>=0&&q.time>=5&&q.time<=120&&Number.isInteger(q.time);
 const valid=()=>Q.title.trim()&&Q.questions.length&&Q.questions.every(qOk);
 function editorView(){
  applyTheme(Q.theme);
@@ -810,9 +860,9 @@ function side(){
  const total=Q.questions.length;
  const items=[];
  Q.questions.forEach((q,i)=>{
-   const typeLabel=q.type==="aanduider"?"Aanduider":q.type==="tf"?"Waar/niet waar":q.type==="dia"?"Dia":q.type==="typing"?"Typen":q.type==="slider"?"Schuifregelaar":"Quiz";
+   const typeLabel=q.type==="aanduider"?"Aanduider":q.type==="open"?"Open vraag":q.type==="poll"?"Poll":q.type==="tf"?"Waar/niet waar":q.type==="dia"?"Dia":q.type==="typing"?"Typen":q.type==="slider"?"Schuifregelaar":"Quiz";
    items.push(`<div class="thumb ${i==SEL?"on":""}" data-a="sel" data-i="${i}" draggable="true" data-drag-index="${i}" title="Sleep om de volgorde te veranderen"><div class="drag-handle" aria-hidden="true">⠿</div><small>${i+1} ${typeLabel} ${qOk(q)?"":'<span class="bad">! onvolledig</span>'}</small><div class="tt">${esc(q.text)||"Nieuwe vraag"}${q.doublePoints?'<span class="mini-double">2×</span>':""}</div><button class="x" data-a="dq" data-i="${i}" aria-label="Vraag verwijderen">×</button></div>`);
-   if(i<total-1){
+   if(i<total-1&&!(["open","poll"].includes(q.type))){
      const checked=q.leaderboard!==false;
      items.push(`<div class="side-leaderboard-gap"><label class="side-leaderboard-between ${checked?"is-on":""}" data-i="${i}" aria-label="Tussenstand na vraag ${i+1}"><span class="side-check"><input type="checkbox" data-i="${i}" ${checked?"checked":""} aria-label="Tussenstand na vraag ${i+1}"><b></b></span><span class="side-leaderboard-copy"><b>Leaderboard na vraag ${i+1}</b><small>${checked?"Tussenstand tonen voordat de volgende vraag start":"Geen tussenstand na deze vraag"}</small></span></label></div>`);
    }
@@ -839,6 +889,21 @@ function mainQ(){
  <div class="opts"><label>Tijd om te antwoorden (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label><div class="fixed-points"><span>Vaste punten</span><b>1000</b><small>Maximaal 1000 • daalt per milliseconde</small></div><button class="btn ${q.doublePoints?"g":"w"} double-toggle ${q.doublePoints?"active":""}" data-a="double" title="${q.doublePoints?"Dubbele punten staan aan":"Dubbele punten staan uit"}">${q.doublePoints?"✓ ":""}Dubbele punten</button></div>
  <div class="typing-answers card"><div class="typing-answer-head"><div><b>Goede antwoorden</b><small>Hoofdletters en leestekens worden genegeerd.</small></div><button class="btn b sm" data-a="addtypeanswer">+ Antwoord toevoegen</button></div><div class="typing-answer-list">${q.a.map((t,i)=>`<div class="typing-answer-row"><span class="typing-index">${i+1}</span><input data-f="a" data-i="${i}" maxlength="160" placeholder="Goed antwoord ${i+1}" value="${esc(t)}"><button class="btn w sm icon-btn" data-a="deltypeanswer" data-i="${i}" ${q.a.length<=1?"disabled":""} aria-label="Antwoord verwijderen">×</button></div>`).join("")}</div></div>
  <p class="typing-help">Elke ingevulde regel telt als een goed antwoord. Je kunt onbeperkt mogelijke antwoorden toevoegen. <b>Punten zijn altijd 1000.</b></p>`;return}
+ if(q.type==="open"){$("#main").innerHTML=`<div class="opinion-editor card open-editor">
+  <div class="type-badge opinion-open">✍️ OPEN VRAAG</div>
+  <input class="qbig" data-f="text" placeholder="Typ hier je open vraag" value="${esc(q.text)}">
+  <div class="opts"><label>Antwoordtijd (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label><div class="fixed-points opinion-no-points"><span>Puntentelling</span><b>Geen punten</b><small>Iedere speler kan tijdens de vraag onbeperkt nieuwe antwoorden insturen.</small></div></div>
+  <div class="opinion-editor-note"><span>💬</span><div><b>Open antwoorden</b><small>Er is geen goed of fout. Alle inzendingen verschijnen op het hostscherm en op de uitslag.</small></div></div>
+ </div>`;return}
+ if(q.type==="poll"){$("#main").innerHTML=`<div class="opinion-editor card poll-editor">
+  <div class="type-badge opinion-poll">📊 POLL</div>
+  <input class="qbig" data-f="text" placeholder="Typ hier je pollvraag" value="${esc(q.text)}">
+  <div class="opts"><label>Stemtijd (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label><div class="fixed-points opinion-no-points"><span>Puntentelling</span><b>Geen punten</b><small>Een poll is alleen om meningen te verzamelen.</small></div></div>
+  <div class="opinion-options-editor"><div class="typing-answer-head"><div><b>Pollkeuzes</b><small>Spelers kunnen één keuze aanklikken. De poll stopt zodra iedereen gestemd heeft.</small></div><button class="btn b sm" data-a="addOpinionOption" ${q.a.length>=8?"disabled":""}>+ Keuze toevoegen</button></div>
+   <div class="opinion-option-list">${q.a.map((choice,i)=>`<div class="opinion-option-row"><span class="typing-index">${i+1}</span><input data-f="a" data-i="${i}" maxlength="100" placeholder="Keuze ${i+1}" value="${esc(choice)}"><button class="btn w sm icon-btn" data-a="delOpinionOption" data-i="${i}" ${q.a.length<=2?"disabled":""} aria-label="Keuze verwijderen">×</button></div>`).join("")}</div>
+  </div>
+ </div>`;return}
+
  $("#main").innerHTML=`<div class="type-badge ${q.type==="tf"?"tf":"quiz"}">${q.type==="tf"?"✓ ✗ WAAR OF NIET WAAR":"▲ QUIZVRAAG"}</div><input class="qbig" data-f="text" placeholder="Typ hier je vraag" value="${esc(q.text)}">
  <div class="opts"><label>Tijd om te antwoorden (5-120 sec)<input type="number" min="5" max="120" data-f="time" value="${q.time}"></label><div class="fixed-points"><span>Vaste punten</span><b>1000</b><small>Maximaal 1000 • daalt per milliseconde</small></div><button class="btn ${q.doublePoints?"g":"w"} double-toggle ${q.doublePoints?"active":""}" data-a="double" title="${q.doublePoints?"Dubbele punten staan aan":"Dubbele punten staan uit"}">${q.doublePoints?"✓ ":""}Dubbele punten</button></div>
  <div class="agrid ${q.type==="tf"?"tf":""}">${q.type==="tf"?q.a.map((t,i)=>`<div class="ans ${["g","r"][i]}"><span>${["✓","✗"][i]}</span><em>${esc(t)}</em><label class="chk" title="Goed antwoord"><input type="radio" name="ok" data-f="correct" data-i="${i}" ${q.correct==i?"checked":""}><b></b></label></div>`).join(""):q.a.map((t,i)=>`<div class="ans ${COL[i]}"><span>${SYM[i]}</span><input data-f="a" data-i="${i}" placeholder="Antwoord ${"ABCD"[i]}" value="${esc(t)}"><label class="chk" title="Goed antwoord"><input type="radio" name="ok" data-f="correct" data-i="${i}" ${q.correct==i?"checked":""}><b></b></label></div>`).join("")}</div>
@@ -918,6 +983,8 @@ if(typeOnline("dia"))grid.append(makeOption("purple","adddia","dia","🖼️","d
 if(typeOnline("typing"))grid.append(makeOption("orange","addtyping","typing","⌨️","typing-art","Typen","Speler typt woord of zin • 1000 punten • zoveel goede antwoorden als je wilt","TYPEN"));
 if(typeOnline("slider"))grid.append(makeOption("purple","addslider","slider","↔️","slider-art","Schuifregelaar","Kies een getal op een schaal • automatisch berekende nette stapgrootte • 80% afstand, 20% tijd","SCHUIVEN"));
 if(typeOnline("aanduider"))grid.append(makeOption("orange","addaanduider","aanduider","🎯","aanduider-art","Aanduider","Kies een kaart en omlijn het juiste gebied. Spelers wijzen de locatie aan.","KAART & LOCATIE"));
+if(typeOnline("open"))grid.append(makeOption("purple","addopen","open","✍️","open-art","Open vraag","Iedereen typt zelf antwoorden in • onbeperkt inzenden • geen punten","OPEN VRAAG"));
+if(typeOnline("poll"))grid.append(makeOption("blue","addpoll","poll","📊","poll-art","Poll","Iedereen kiest een mening • sluit zodra iedereen gestemd heeft • geen punten","POLL"));
 if(!grid.children.length){const empty=document.createElement("div");empty.className="type-empty";empty.textContent="Er zijn momenteel geen vraagtypes online.";grid.append(empty)}card.append(head,grid);m.append(card);document.body.append(m)};
 act.closem=()=>document.querySelector(".modal")?.remove();
 const addQ=t=>{act.closem();Q.questions.push(newQ(t));SEL=Q.questions.length-1;side();mainQ();saveBtn()};
@@ -927,6 +994,8 @@ act.adddia=()=>typeOnline("dia")?addQ("dia"):toast("Dia staat offline.");
 act.addtyping=()=>typeOnline("typing")?addQ("typing"):toast("Typen staat offline.");
 act.addslider=()=>typeOnline("slider")?addQ("slider"):toast("Schuifregelaar staat offline.");
 act.addaanduider=()=>typeOnline("aanduider")?addQ("aanduider"):toast("Aanduider staat offline.");
+act.addopen=()=>typeOnline("open")?addQ("open"):toast("Open vraag staat offline.");
+act.addpoll=()=>typeOnline("poll")?addQ("poll"):toast("Poll staat offline.");
 act.aanduiderDraw=()=>{
  if(!editorLeafletMap)return toast("De kaart is nog niet geladen.");
  editorMapDrawing=true;editorMapDraft=[];
@@ -955,9 +1024,11 @@ act.aanduiderClear=()=>{
  const draw=document.querySelector('[data-a="aanduiderDraw"]');if(draw)draw.textContent="✏️ Gebied tekenen";
  side();saveBtn();
 };
-act.double=()=>{const q=Q.questions[SEL];if(!q||q.type==="dia")return;q.doublePoints=!q.doublePoints;mainQ();side()};
+act.double=()=>{const q=Q.questions[SEL];if(!q||q.type==="dia"||q.type==="open"||q.type==="poll")return;q.doublePoints=!q.doublePoints;mainQ();side()};
 act.addtypeanswer=()=>{const q=Q.questions[SEL];if(!q||q.type!=="typing")return;q.a.push("");mainQ();setTimeout(()=>document.querySelector('.typing-answer-row:last-child input')?.focus(),0);saveBtn()};
 act.deltypeanswer=d=>{const q=Q.questions[SEL];if(!q||q.type!=="typing"||q.a.length<=1)return;q.a.splice(+d.i,1);mainQ();saveBtn()};
+act.addOpinionOption=()=>{const q=Q?.questions?.[SEL];if(!q||q.type!=="poll")return;if(q.a.length>=8)return toast("Een poll kan maximaal 8 keuzes hebben.");q.a.push("");mainQ();setTimeout(()=>document.querySelector(".opinion-option-row:last-child input")?.focus(),0);saveBtn()};
+act.delOpinionOption=d=>{const q=Q?.questions?.[SEL];if(!q||q.type!=="poll"||q.a.length<=2)return;q.a.splice(+d.i,1);mainQ();saveBtn()};
 act.exit=()=>{if(confirm("Sluiten zonder opslaan?")){const fromAdmin=!!ADMIN_EDIT;Q=null;QID=null;ADMIN_EDIT=null;if(fromAdmin){act.admin();}else{tab="mine";home()}}};
 act.save=async()=>{if(!valid())return;const ownerId=ADMIN_EDIT?.ownerId||user.uid;const id=QID||push(ref(db,"quizzes/"+ownerId)).key;
  const originalCreator=Q.creatorName||user.displayName||"Quizzo speler";
@@ -977,7 +1048,7 @@ function run(code,host){cleanup();CODE=code;HOST=host;
  unsub=onValue(ref(db,"games/"+code),s=>{G=s.val();if(!G){if(!host&&CODE)toast("De quiz is afgesloten.");return home()}paint()});
  timer=setInterval(tick,250)}
 const QS=()=>arr(G.quiz.questions).map(q=>({...q,a:arr(q.a)})),P=()=>Object.entries(G.players||{}).map(([id,p])=>({id,...p,...normalizeProfile(p)}));
-const ANS=()=>G.answers?.[G.q]||{},MAX_POINTS=1000,pointsFor=q=>q.type==="dia"?0:MAX_POINTS*(q.doublePoints?2:1),earnedPointsFor=(q,answerAt)=>{if(q.type==="dia"||!Number.isFinite(answerAt))return 0;const started=Number(G.startedAt);const total=Math.max(1,Number(q.time)*1000);const remaining=Math.max(0,Math.min(total,started+total-Number(answerAt)));const base=Math.floor(MAX_POINTS*remaining/total);return base*(q.doublePoints?2:1)},introDuration=q=>INTRO_MS+(q.type!=="dia"&&q.doublePoints?DOUBLE_BONUS_INTRO_MS:0),end=()=>G.startedAt+QS()[G.q].time*1000,introEnd=()=>G.countdownStartedAt+introDuration(QS()[G.q]),isSlide=()=>QS()[G.q]?.type==="dia",isTyping=()=>QS()[G.q]?.type==="typing";
+const ANS=()=>G.answers?.[G.q]||{},MAX_POINTS=1000,pointsFor=q=>["dia","open","poll"].includes(q.type)?0:MAX_POINTS*(q.doublePoints?2:1),earnedPointsFor=(q,answerAt)=>{if(["dia","open","poll"].includes(q.type)||!Number.isFinite(answerAt))return 0;const started=Number(G.startedAt);const total=Math.max(1,Number(q.time)*1000);const remaining=Math.max(0,Math.min(total,started+total-Number(answerAt)));const base=Math.floor(MAX_POINTS*remaining/total);return base*(q.doublePoints?2:1)},introDuration=q=>INTRO_MS+(q.type!=="dia"&&q.doublePoints?DOUBLE_BONUS_INTRO_MS:0),end=()=>G.startedAt+QS()[G.q].time*1000,introEnd=()=>G.countdownStartedAt+introDuration(QS()[G.q]),isSlide=()=>QS()[G.q]?.type==="dia",isTyping=()=>QS()[G.q]?.type==="typing";
 const normalizeAnswer=v=>String(v??"").normalize("NFKC").toLocaleLowerCase("nl-NL").replace(/[^\p{L}\p{N}\s]/gu," ").replace(/\s+/g," ").trim();
 const typingCorrect=(q,a)=>{const value=normalizeAnswer(a?.v??a?.value??"");return !!value&&q.a.some(x=>normalizeAnswer(x)===value)};
 const sliderScore=(q,a)=>{const si=sliderInfo(q);if(!si.count||!Number.isFinite(Number(a?.v)))return 0;const chosen=sliderValue(q,+a.v),correct=sliderCorrectValue(q),range=sliderRange(q),ci=sliderCorrectIndex(q),chosenIndex=si.values.indexOf(chosen),stepDistance=Math.abs(chosenIndex-ci);if(stepDistance>range.toleranceSteps)return 0;const proximity=Math.max(0,1-stepDistance/Math.max(1,range.toleranceSteps));const total=Math.max(1,Number(q.time)*1000),remaining=Math.max(0,Math.min(total,Number(G.startedAt)+total-Number(a?.t)));const timeFactor=remaining/total;const base=Math.floor(MAX_POINTS*(proximity*0.8+timeFactor*0.2));return base*(q.doublePoints?2:1)};
@@ -1013,14 +1084,14 @@ function tick(){
  const q=QS()[G.q],ms=end()-now(),el=$("#tm");
  if(el)el.textContent=Math.max(0,Math.ceil(ms/1000));
  const b=$("#tb");setTimerBar(b,ms/(q.time*1000));
- if(HOST&&(ms<=0||(P().length&&Object.keys(ANS()).length>=P().length)))reveal()}
+ const everyoneAnswered=P().length>0&&P().every(player=>!!ANS()[player.id]);const allFinished=q.type==="open"?false:everyoneAnswered;if(HOST&&(ms<=0||allFinished))reveal()}
 async function reveal(){if(busy)return;busy=true;
  try{
  const q=QS()[G.q];
  const ans=(await get(ref(db,`games/${CODE}/answers/${G.q}`))).val()||{},u={state:"reveal"};
  P().forEach(p=>{
   const a=ans[p.id];
-  const submitted=!!a&&a.t<=end()+1500;
+  const submitted=q.type==="open"?Object.values(a?.responses||{}).some(response=>response&&String(response.v??"").trim()&&Number(response.t)<=end()+1500):!!a&&Number(a.t)<=end()+1500;
   const sliderAnswer=submitted&&q.type==="slider"&&Number.isFinite(Number(a.v));
   const sliderChosen=sliderAnswer?sliderValue(q,+a.v):null;
   const sliderExact=sliderAnswer&&Number(sliderChosen)===Number(sliderCorrectValue(q));
@@ -1028,8 +1099,8 @@ async function reveal(){if(busy)return;busy=true;
   const aanduiderAnswer=submitted&&q.type==="aanduider"&&Number.isFinite(Number(a?.lat))&&Number.isFinite(Number(a?.lng));
   const aanduiderPoint=aanduiderAnswer?{lat:Number(a.lat),lng:Number(a.lng)}:null;
   const aanduiderGood=aanduiderAnswer&&pointInPolygon(aanduiderPoint,q.targetPolygon);
-  const ok=q.type==="aanduider"?!!aanduiderGood:q.type==="slider"?sliderGood:q.type==="typing"?submitted&&typingCorrect(q,a):submitted&&a.c===q.correct;
-  const earned=q.type==="aanduider"?(aanduiderGood?earnedPointsFor(q,Number(a?.t)):0):q.type==="slider"?(sliderAnswer?sliderScore(q,a):0):(ok?earnedPointsFor(q,Number(a?.t)):0);
+  const ok=q.type==="open"||q.type==="poll"?submitted:q.type==="aanduider"?!!aanduiderGood:q.type==="slider"?sliderGood:q.type==="typing"?submitted&&typingCorrect(q,a):submitted&&a.c===q.correct;
+  const earned=q.type==="open"||q.type==="poll"?0:q.type==="aanduider"?(aanduiderGood?earnedPointsFor(q,Number(a?.t)):0):q.type==="slider"?(sliderAnswer?sliderScore(q,a):0):(ok?earnedPointsFor(q,Number(a?.t)):0);
   u[`players/${p.id}/ok`]=ok;
   u[`players/${p.id}/aanduiderPoint`]=aanduiderPoint;
   u[`players/${p.id}/sliderExact`]=!!sliderExact;
@@ -1049,6 +1120,7 @@ const startQuestion=(ni)=>{
   :update(ref(db,"games/"+CODE),{state:"countdown",q:ni,countdownStartedAt:serverTimestamp(),startedAt:null});
 };
 act.next=()=>{
+ if(G.state==="question"){if(!HOST)return;return reveal()}
  if(G.state==="slide"){
   const q=QS()[G.q],last=G.q+1>=QS().length;
   if(last)return update(ref(db,"games/"+CODE),{state:"end"});
@@ -1066,7 +1138,10 @@ act.ans=d=>{if(HOST&&G.mode!=="solo")return;if(G.state!="question"||now()>end()|
 act.sliderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||QS()[G.q]?.type!=="slider")return;const input=$("#sliderInput");if(input)set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:+input.value,t:now()})};
 act.aanduiderSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||QS()[G.q]?.type!=="aanduider")return;if(!gameMapSelection||!Number.isFinite(gameMapSelection.lat)||!Number.isFinite(gameMapSelection.lng))return toast("Tik eerst op de kaart om een locatie te kiezen.");set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{lat:gameMapSelection.lat,lng:gameMapSelection.lng,t:now()})};
 act.typingSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||ANS()[playerId()]||!isTyping())return;const input=$("#typingInput");const value=input?.value?.trim()||"";if(!value)return toast("Typ eerst een antwoord in.");set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{v:value,t:now()})};
-document.addEventListener("submit",e=>{if(e.target?.id==="typingForm"){e.preventDefault();act.typingSubmit()}});
+act.openSubmit=()=>{if(HOST&&G.mode!=="solo")return;if(G.state!=="question"||now()>end()||QS()[G.q]?.type!=="open")return;const input=$("#openInput"),value=input?.value?.trim()||"";if(!value)return toast("Typ eerst een antwoord in.");const responsesRef=ref(db,`games/${CODE}/answers/${G.q}/${playerId()}/responses`);const responseRef=push(responsesRef);set(responseRef,{v:value,t:now()}).then(()=>{const field=$("#openInput");if(field)field.value=""}).catch(error=>toast(em(error)))};
+let pollSubmitting=false;
+act.pollSubmit=d=>{if(HOST&&G.mode!=="solo")return;if(pollSubmitting||G.state!=="question"||now()>end()||QS()[G.q]?.type!=="poll"||ANS()[playerId()])return;const q=QS()[G.q],choice=Number(d.i);if(!Number.isInteger(choice)||choice<0||choice>=q.a.length)return;pollSubmitting=true;set(ref(db,`games/${CODE}/answers/${G.q}/${playerId()}`),{c:choice,t:now()}).catch(error=>toast(em(error))).finally(()=>{pollSubmitting=false})};
+document.addEventListener("submit",e=>{if(e.target?.id==="typingForm"){e.preventDefault();act.typingSubmit()}else if(e.target?.id==="openForm"){e.preventDefault();act.openSubmit()}});
 const sorted=()=>P().sort((a,b)=>(b.score||0)-(a.score||0));
 function rankMap(scores){return Object.fromEntries(P().sort((a,b)=>(scores[b.id]??(b.score||0))-(scores[a.id]??(a.score||0))).map((p,i)=>[p.id,i+1]))}
 function currentScoreMap(){return Object.fromEntries(P().map(p=>[p.id,p.score||0]))}
@@ -1084,14 +1159,60 @@ function boardRows(list){
  return list.map((p,i)=>{const rank=i+1,prevRank=boardAnim?.ranks?.[p.id]||rank,delta=prevRank-rank,cls=delta>0?" rank-moved-up":"";
   const mood=delta>0?"rankup":delta<0?"overtaken":"";return `<div class="row lb-row${cls}"><span class="lb-name"><b class="lb-rank">${rank}</b>${avatarMarkup(p,40,mood)}<b>${esc(p.name)}</b>${delta>0?`<span class="rank-up">↑ ${delta}</span>`:delta<0?`<span class="rank-down">↓ ${Math.abs(delta)}</span>`:""}</span><span class="lb-score" data-from="${from[p.id]??p.score??0}" data-to="${p.score||0}">${from[p.id]??p.score??0}</span></div>`}).join("")}
 
+
+function opinionOpenEntries(){
+ const entries=[];
+ P().forEach(player=>{
+  const responses=ANS()[player.id]?.responses||{};
+  Object.entries(responses).forEach(([id,response])=>{
+   if(response&&String(response.v??"").trim())entries.push({id,player:player.name||"Speler",value:String(response.v),time:Number(response.t)||0});
+  });
+ });
+ return entries.sort((a,b)=>a.time-b.time);
+}
+function opinionPollStats(q){
+ const votes=P().map(player=>({player,answer:ANS()[player.id]})).filter(row=>row.answer&&Number.isInteger(Number(row.answer.c))&&Number(row.answer.c)>=0&&Number(row.answer.c)<q.a.length);
+ const counts=q.a.map((label,index)=>votes.filter(row=>Number(row.answer.c)===index).length);
+ return {votes,counts,total:votes.length};
+}
+function openOpinionPlayerView(q){
+ const own=Object.values(ANS()[playerId()]?.responses||{}).filter(x=>x&&String(x.v??"").trim());
+ return `<div class="stage answer-screen opinion-player open-player"><div class="typing-question"><div class="typing-kicker">✍️ OPEN VRAAG</div><h1>${esc(q.text)}</h1><p>Typ zelf een antwoord in. Je mag zo vaak antwoorden versturen als je wilt.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${own.length} inzending${own.length===1?"":"en"} van jou</div></div><div class="tbar"><div id="tb"></div></div><form id="openForm" class="opinion-submit-form"><textarea id="openInput" maxlength="500" rows="3" placeholder="Typ jouw antwoord..." required></textarea><button class="btn g opinion-submit" type="submit">✉️ Antwoord insturen</button></form><div class="opinion-own-answers"><b>Jouw eerdere antwoorden</b>${own.length?`<div class="opinion-response-list">${own.map((item,index)=>`<div class="opinion-response-row"><span>${index+1}</span><p>${esc(item.v)}</p></div>`).join("")}</div>`:`<p class="opinion-muted">Je hebt nog niets ingestuurd.</p>`}</div></div>`;
+}
+function pollOpinionPlayerView(q){
+ if(ANS()[playerId()])return `<div class="center opinion-voted"><div class="big-msg">✓ Je stem is opgeslagen</div><p>Je keuze is vastgelegd. De poll sluit zodra iedereen heeft gestemd.</p><div class="opinion-no-points">Geen punten bij deze poll</div></div>`;
+ return `<div class="stage answer-screen opinion-player poll-player"><div class="typing-question"><div class="typing-kicker">📊 POLL</div><h1>${esc(q.text)}</h1><p>Kies de optie die het beste bij jouw mening past.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Jouw mening</div></div><div class="tbar"><div id="tb"></div></div><div class="opinion-poll-options">${q.a.map((option,index)=>`<button class="opinion-poll-choice" data-a="pollSubmit" data-i="${index}"><span class="opinion-choice-letter">${String.fromCharCode(65+index)}</span><b>${esc(option)}</b><span class="opinion-choice-arrow">›</span></button>`).join("")}</div><div class="opinion-no-points">Geen punten · één stem per speler</div></div>`;
+}
+function opinionRevealView(q,hostView=false,buttonLabel=""){
+ if(q.type==="open"){
+  const entries=opinionOpenEntries();
+  const rows=entries.map((entry,index)=>`<div class="opinion-result-answer"><span class="opinion-result-number">${index+1}</span><div><b>${esc(entry.player)}</b><p>${esc(entry.value)}</p></div></div>`).join("");
+  return `<div class="stage opinion-results"><div class="typing-kicker">✍️ OPEN VRAAG</div><h1>${esc(q.text)}</h1><div class="opinion-results-count"><b>${entries.length}</b> antwoord${entries.length===1?"":"en"} ingestuurd · geen punten</div><div class="opinion-result-list">${rows||`<div class="opinion-muted">Er zijn geen antwoorden ingestuurd.</div>`}</div>${hostView?`<button class="btn b" data-a="next">Volgende</button>`:buttonLabel?`<button class="btn b" data-a="next">${esc(buttonLabel)}</button>`:""}</div>`;
+ }
+ const stats=opinionPollStats(q),rows=q.a.map((option,index)=>{
+  const count=stats.counts[index],percent=stats.total?Math.round(count/stats.total*100):0;
+  const voters=stats.votes.filter(row=>Number(row.answer.c)===index).map(row=>esc(row.player.name)).join(", ");
+  return `<div class="opinion-poll-result"><div class="opinion-poll-result-head"><b>${esc(option)}</b><span>${count} stem${count===1?"":"men"} · ${percent}%</span></div><div class="opinion-poll-bar"><i style="width:${percent}%"></i></div>${voters?`<small>${voters}</small>`:""}</div>`;
+ }).join("");
+ return `<div class="stage opinion-results"><div class="typing-kicker">📊 POLLRESULTATEN</div><h1>${esc(q.text)}</h1><div class="opinion-results-count"><b>${stats.total}</b> van <b>${P().length}</b> stemmen · geen punten</div><div class="opinion-poll-results">${rows}</div>${hostView?`<button class="btn b" data-a="next">Volgende</button>`:buttonLabel?`<button class="btn b" data-a="next">${esc(buttonLabel)}</button>`:""}</div>`;
+}
+function opinionHostQuestionView(q){
+ if(q.type==="open"){
+  const entries=opinionOpenEntries().slice(-8).reverse();
+  return `<div class="opinion-live-panel"><b>✍️ Live inzendingen</b><span>${opinionOpenEntries().length} ingestuurde antwoorden</span><div class="opinion-live-list">${entries.map(entry=>`<div><b>${esc(entry.player)}</b><p>${esc(entry.value)}</p></div>`).join("")||`<p class="opinion-muted">Er zijn nog geen antwoorden.</p>`}</div></div>`;
+ }
+ const stats=opinionPollStats(q);
+ return `<div class="opinion-live-panel"><b>📊 Stemmen binnen</b><span>${stats.total} / ${P().length} spelers</span><div class="opinion-live-poll">${q.a.map((option,index)=>`<div><span>${esc(option)}</span><b>${stats.counts[index]}</b></div>`).join("")}</div></div>`;
+}
+
 function paint(){
  applyTheme(G?.quiz?.theme||"classic");
- const avatarKey=P().map(p=>`${p.id}:${p.avatar}`).join("|");const key=[G.state,G.q,P().length,avatarKey,HOST?Object.keys(ANS()).length:ANS()[playerId()]?1:0].join();if(key==lastKey)return;
+ const avatarKey=P().map(p=>`${p.id}:${p.avatar}`).join("|");const questionForKey=G.state==="lobby"?null:QS()[G.q];const answerState=G.answers?.[G.q]||{};const answerKey=questionForKey?.type==="open"?(HOST?Object.values(answerState).reduce((sum,entry)=>sum+Object.keys(entry?.responses||{}).length,0):Object.keys(answerState[playerId()]?.responses||{}).length):HOST?Object.keys(ANS()).length:ANS()[playerId()]?1:0;const key=[G.state,G.q,P().length,avatarKey,answerKey].join();if(key==lastKey)return;
  const prevState=lastPaintState,prevScores={...scoreSnapshot},prevRanks={...rankSnapshot};
  lastKey=key;lastPaintState=G.state;
  const currentScores=currentScoreMap();
  if(G.state==="reveal"&&prevState==="question")boardAnim={from:prevScores,ranks:prevRanks};
- const q=G.state=="lobby"?null:QS()[G.q],me=G.players?.[playerId()],rank=sorted().findIndex(p=>p.id==playerId())+1,SOLO=G.mode=="solo";
+ const q=questionForKey,me=G.players?.[playerId()],rank=sorted().findIndex(p=>p.id==playerId())+1,SOLO=G.mode=="solo";
  const tiles=(cls,rev)=>{
  if(q.type==="slider"){
   const si=sliderInfo(q),correct=sliderCorrectValue(q),players=P().map(p=>({p,a:ANS()[p.id]})).filter(x=>Number.isFinite(Number(x.a?.v)));
@@ -1118,7 +1239,7 @@ function paint(){
    <div class="slider-reveal-list">${playerRows||`<div class="slider-reveal-empty">Nog geen geldige antwoorden.</div>`}</div>
   </div>`;
  }if(q.type==="typing"){const answered=Object.values(ANS()).filter(a=>a?.v!=null).length;return `<div class="typing-host-panel"><div class="typing-host-icon">⌨️</div><div><h2>${rev?"Goede antwoorden":"Typen"}</h2><p>${rev?q.a.filter(x=>x.trim()).map(x=>`<span class="accepted-chip">${esc(x)}</span>`).join(""):`Spelers typen zelf een woord of zin.`}</p><small>${answered} antwoord${answered===1?"":"en"}</small></div></div>`;}return q.a.map((t,i)=>{const n=Object.values(ANS()).filter(a=>a.c==i).length;return `<div class="ans ${cols(q)[i]} ${rev&&i!=q.correct?"dim":""}><span>${rev&&i==q.correct?"✓":syms(q)[i]}</span><em>${esc(t)}</em>${rev?`<span class="n">${n}</span>`:""}</div>`}).join("")};
- const questionTypeCaption=()=>q.type==="aanduider"?"🎯 AANDUIDER":q.type==="tf"?"✓✕ WAAR OF NIET WAAR":q.type==="dia"?"🖼️ DIA":q.type==="typing"?"⌨️ TYPEN":q.type==="slider"?"↔️ SCHUIFREGELAAR":"▲ QUIZVRAAG";
+ const questionTypeCaption=()=>q.type==="aanduider"?"🎯 AANDUIDER":q.type==="open"?"✍️ OPEN VRAAG":q.type==="poll"?"📊 POLL":q.type==="tf"?"✓✕ WAAR OF NIET WAAR":q.type==="dia"?"🖼️ DIA":q.type==="typing"?"⌨️ TYPEN":q.type==="slider"?"↔️ SCHUIFREGELAAR":"▲ QUIZVRAAG";
  const countdown=(showTitle)=>q.type==="dia"?`<div class="stage countdown-screen dia-countdown"><div class="dia-intro-card"><span class="eyebrow">DIA START</span><div class="dia-intro-title">${esc(q.text)}</div><div class="countdown-type-subtitle">${questionTypeCaption()}</div><div class="dia-intro-info">${esc(q.info||"")}</div></div><div class="countdown-layout"><div class="countdown-copy">Dia start in...</div><div class="countdown-number" id="introTm">5</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`:`<div class="stage countdown-screen${q.doublePoints?" has-double":""}">${q.doublePoints?'<div class="double-bonus-pop">2× PUNTEN</div>':""}<div class="countdown-title ${q.doublePoints?"after-bonus":""}"><span class="countdown-main-title">${showTitle?esc(q.text):"Kijk naar de host zijn scherm"}</span><span class="countdown-type-subtitle">${questionTypeCaption()}</span></div><div class="countdown-layout"><div class="countdown-copy">Vraag start in...</div><div class="countdown-number" id="introTm">${q.doublePoints?"8":"5"}</div></div><div class="tbar intro-bar"><div id="introBar"></div></div></div>`;
  const slideView=()=>`<div class="stage slide-view"><div class="slide-card"><div class="slide-kicker">DIA</div><h1>${esc(q.text)}</h1><div class="slide-info">${esc(q.info||"")}</div></div><div class="slide-timer"><div class="tcirc" id="slideTm">${q.time}</div><div class="countdown-copy">Op scherm</div></div><div class="tbar"><div id="slideBar"></div></div></div>`;
  const phoneSuccess=(buttonLabel="")=>{
@@ -1137,10 +1258,12 @@ function paint(){
   if(G.state=="lobby")h=`<div class="stage"><h2>${esc(G.quiz.title)}</h2><div>Ga naar <b>Quiz joinen</b> en vul de code in</div><div class="code">${CODE}</div><div><b>${P().length}</b> spelers</div><div class="chips">${P().map(p=>`<span class="player-chip">${avatarMarkup(p,34)}<b>${esc(p.name)}</b></span>`).join("")||"Wachten op spelers..."}</div><button class="btn g" data-a="start" ${P().length?"":"disabled"}>Quiz starten</button> <button class="btn w" data-a="close">Annuleren</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
-  else if(G.state=="question")h=`<div class="stage host-question-panel"><div class="host-question-kicker">🎮 HOSTMODUS</div><h1>${esc(q.text)}</h1><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Spelers zijn aan het antwoorden</div></div><div class="tbar"><div id="tb"></div></div>${q.type==="aanduider"?`<div class="aanduider-host-map-wrap"><span>🎯 Het doelgebied dat spelers moeten aanwijzen</span><div id="aanduiderHostMap" class="aanduider-map game-map"></div></div>`:q.type==="slider"?`<div class="host-slider-scale"><div class="host-slider-value"><b>${esc(String(q.start))}</b><span>Schuifregelaar · juiste waarde verborgen</span><b>${esc(String(q.end))}</b></div><div class="host-slider-track"><i style="left:0%"></i><i style="left:100%"></i></div></div>`:q.type==="typing"?`<div class="host-answer-options"><div class="host-answer-option">⌨️ Spelers typen hun antwoord</div></div>`:`<div class="host-answer-options">${q.a.map((t,i)=>`<div class="host-answer-option ${cols(q)[i]}"><span>${syms(q)[i]}</span><b>${esc(t)}</b></div>`).join("")}</div>`}<div class="host-answer-count"><b>${Object.keys(ANS()).length}</b> / <b>${P().length}</b> spelers hebben geantwoord</div><p>Je ziet de vraag en antwoorden, maar je kunt als host niets indienen.</p></div>`;
+  else if(G.state=="question")h=`<div class="stage host-question-panel"><div class="host-question-kicker">🎮 HOSTMODUS</div><h1>${esc(q.text)}</h1><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Spelers zijn aan het antwoorden</div></div><div class="tbar"><div id="tb"></div></div>${q.type==="open"||q.type==="poll"?opinionHostQuestionView(q):q.type==="aanduider"?`<div class="aanduider-host-map-wrap"><span>🎯 Het doelgebied dat spelers moeten aanwijzen</span><div id="aanduiderHostMap" class="aanduider-map game-map"></div></div>`:q.type==="slider"?`<div class="host-slider-scale"><div class="host-slider-value"><b>${esc(String(q.start))}</b><span>Schuifregelaar · juiste waarde verborgen</span><b>${esc(String(q.end))}</b></div><div class="host-slider-track"><i style="left:0%"></i><i style="left:100%"></i></div></div>`:q.type==="typing"?`<div class="host-answer-options"><div class="host-answer-option">⌨️ Spelers typen hun antwoord</div></div>`:q.type==="open"||q.type==="poll"?"":`<div class="host-answer-options">${q.a.map((t,i)=>`<div class="host-answer-option ${cols(q)[i]}"><span>${syms(q)[i]}</span><b>${esc(t)}</b></div>`).join("")}</div>`}<div class="host-answer-count"><b>${Object.keys(ANS()).length}</b> / <b>${P().length}</b> spelers hebben geantwoord</div><p>Je ziet de vraag en antwoorden, maar je kunt als host niets indienen.</p><button class="btn b opinion-next" data-a="next">Volgende →</button></div>`;
   else if(G.state=="reveal"){
    const ps=P();
-   if(q.type==="aanduider"){
+   if(q.type==="open"||q.type==="poll"){
+    h=opinionRevealView(q,true);
+   }else if(q.type==="aanduider"){
     const answered=P().filter(player=>player.aanduiderPoint);
     h=`<div class="stage aanduider-reveal-stage"><div class="qhead">${esc(q.text)}</div><div class="aanduider-reveal-legend"><span><i class="correct-dot"></i> Goed doelgebied</span><span><i class="player-good-dot"></i> Goed aangewezen</span><span><i class="player-bad-dot"></i> Buiten het gebied</span></div><div id="aanduiderRevealMap" class="aanduider-map game-map reveal-map"></div><div class="aanduider-reveal-list">${P().map(player=>`<div class="aanduider-reveal-row"><b>${esc(player.name)}</b><span>${player.aanduiderPoint?(player.ok?"✓ Goed aangewezen":"✕ Buiten het gebied"):"— Geen locatie"}</span><strong>${Number(player.earnedPoints||0)} punten</strong></div>`).join("")}</div><button class="btn b" data-a="next">Volgende</button></div>`;
    }else if(q.type==="slider"){
@@ -1155,13 +1278,14 @@ function paint(){
   if(G.state=="lobby")h=`<div class="center"><div class="game-avatar-large">${avatarMarkup(me,104)}</div><div class="big-msg">Je zit erin, ${esc(me?.name)}!</div><p>Wachten tot de host het spel start</p><button class="btn w" data-a="customizeAvatar">🎨 Avatar aanpassen</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
-  else if(G.state=="question")h=ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="aanduider"?`<div class="stage answer-screen aanduider-player"><div class="typing-question"><div class="typing-kicker">🎯 AANDUIDER</div><h1>${esc(q.text)}</h1><p>Tik op de kaart om jouw locatie aan te wijzen. Je kunt de marker verplaatsen totdat je je antwoord verstuurt.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Wijs de juiste plek aan</div></div><div class="tbar"><div id="tb"></div></div><div id="aanduiderPlayerMap" class="aanduider-map game-map player-map"></div><p id="aanduiderSelectionHint" class="aanduider-selection-hint">Tik op de kaart om een locatie te kiezen.</p><button class="btn g aanduider-submit" id="aanduiderSubmit" data-a="aanduiderSubmit" disabled>📍 Locatie vastleggen</button></div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
-  else if(G.state=="reveal")h=phoneSuccess(SOLO?(G.q+1<QS().length?(q.leaderboard===false?"Volgende vraag":"Naar tussenstand"):"Podium bekijken"):"");
+  else if(G.state=="question")h=q.type==="open"?openOpinionPlayerView(q):q.type==="poll"?pollOpinionPlayerView(q):ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="aanduider"?`<div class="stage answer-screen aanduider-player"><div class="typing-question"><div class="typing-kicker">🎯 AANDUIDER</div><h1>${esc(q.text)}</h1><p>Tik op de kaart om jouw locatie aan te wijzen. Je kunt de marker verplaatsen totdat je je antwoord verstuurt.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Wijs de juiste plek aan</div></div><div class="tbar"><div id="tb"></div></div><div id="aanduiderPlayerMap" class="aanduider-map game-map player-map"></div><p id="aanduiderSelectionHint" class="aanduider-selection-hint">Tik op de kaart om een locatie te kiezen.</p><button class="btn g aanduider-submit" id="aanduiderSubmit" data-a="aanduiderSubmit" disabled>📍 Locatie vastleggen</button></div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
+  else if(G.state=="reveal")h=(q.type==="open"||q.type==="poll")?opinionRevealView(q,false,SOLO?(G.q+1<QS().length?"Volgende vraag":"Podium bekijken"):""):phoneSuccess(SOLO?(G.q+1<QS().length?(q.leaderboard===false?"Volgende vraag":"Naar tussenstand"):"Podium bekijken"):"");
   else if(G.state=="board")h=SOLO?`<div class="center leaderboard solo-board"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}<button class="btn b" data-a="next">Volgende vraag</button></div>`:`<div class="center"><div class="big-msg">Plek ${rank}</div><div>${me?.score||0} punten</div></div>`;
   else if(SOLO){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><button class="btn r" data-a="close">Terug naar mijn quizzen</button></div>`;}
   else if(G.state==="end"){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><p>Wachten tot de host de quiz afsluit...</p></div>`;}
   else h=`<div class="center"><div class="big-msg">${rank<=3?["🥇","🥈","🥉"][rank-1]:""} Plek ${rank}</div><div>${me?.score||0} punten</div><p>Wachten tot de host afsluit...</p></div>`}
  A.innerHTML=h;
+ if(HOST&&SOLO&&G.state==="question"){const skip=document.createElement("button");skip.type="button";skip.className="btn b opinion-next solo-question-next";skip.dataset.a="next";skip.textContent="Volgende →";A.append(skip)}
  if(q?.type==="aanduider"&&G.state==="question"){
   const roundKey=`${CODE}:${G.q}`;
   if(gameMapRoundKey!==roundKey){gameMapRoundKey=roundKey;gameMapSelection=null;}
@@ -1185,7 +1309,7 @@ let ADM=null,EDITU=null,UPD={},LOGL=[];
 /* Sitebeheer gebruikt bewust alleen RAM/session state: na een refresh is de beheerder automatisch uitgelogd. */
 const SITE_DEFAULT={
   avatars:{},
-  questionTypes:{quiz:{online:false,new:false},tf:{online:false,new:false},dia:{online:false,new:false},typing:{online:false,new:false},slider:{online:false,new:false},aanduider:{online:true,new:true}},
+  questionTypes:{quiz:{online:false,new:false},tf:{online:false,new:false},dia:{online:false,new:false},typing:{online:false,new:false},slider:{online:false,new:false},aanduider:{online:true,new:true},open:{online:true,new:true},poll:{online:true,new:true}},
   gameTypes:{solo:{online:false,new:false},multiplayer:{online:false,new:false}},
   quizAccess:{},
   seasons:{}
@@ -1231,13 +1355,13 @@ function updateEditorHtml(){
  c.innerHTML=`<section class="admin-card admin-update-editor"><div class="admin-card-head"><div><span class="eyebrow">UPDATEREN</span><h2>${e?"Update aanpassen":"Nieuwe update"}</h2></div><button class="btn w sm" data-a="adminTab" data-tab="updates">← Terug</button></div><label>Titel<input id="ut" maxlength="80" placeholder="Titel van de update" value="${esc(e?.title||"")}"></label><div class="opts"><label>Datum<input id="ud" type="date" value="${e?.date||n.date}"></label><label>Tijd<input id="uh" type="time" value="${e?.time||n.time}"></label></div><label>Beschrijving<textarea id="ub" rows="9" placeholder="Wat is er veranderd?">${esc(e?.body||"")}</textarea><div class="admin-form-actions"><button class="btn g" data-a="usave">${e?"Wijzigingen opslaan":"Update plaatsen"}</button>${e?'<button class="btn w" data-a="ucancel">Annuleren</button>':""}</div></section>`;
 }
 function settingSwitch(path,value,label){return `<button class="admin-setting-switch ${value?"on":"off"}" data-a="toggleSetting" data-path="${esc(path)}"><span class="switch-dot"></span><b>${value?"ONLINE":"OFFLINE"}</b><span>${esc(label)}</span></button>`}
-const qtypeMeta={quiz:["Quizvraag","4 antwoorden"],tf:["Waar of niet waar","2 keuzes"],dia:["Dia","Titel + informatie"],typing:["Typen","Getypt antwoord"],slider:["Schuifregelaar","Kies een waarde op een schaal"],aanduider:["Aanduider","Wijs een gebied aan op de kaart"]};
+const qtypeMeta={quiz:["Quizvraag","4 antwoorden"],tf:["Waar of niet waar","2 keuzes"],dia:["Dia","Titel + informatie"],typing:["Typen","Getypt antwoord"],slider:["Schuifregelaar","Kies een waarde op een schaal"],aanduider:["Aanduider","Wijs een gebied aan op de kaart"],open:["Open vraag","Zelf antwoorden typen · onbeperkt · geen punten"],poll:["Poll","Mening kiezen · sluit bij alle stemmen · geen punten"]};
 const gameMeta={solo:["Alleen spelen","Speler speelt zelfstandig"],multiplayer:["Multiplayer","Host + spelers"]};
 async function renderBeheer(){
  const c=$("#adminPanel");if(!c)return;await loadSiteConfig();
  const av=QUIZZO_AVATAR_CATALOG.avatars||[];
  const avatarCards=av.map((x,i)=>{const s=SITE_CFG.avatars?.[i]||{};return `<div class="admin-control-card"><div class="admin-control-main">${avatarMarkup({avatar:i},64)}<div><b>${i+1}. ${esc(x.name||AVATAR_NAMES[i]||"Avatar")}</b><small>${s.online===true?"Beschikbaar voor spelers":"Niet beschikbaar voor spelers"}</small></div></div><div class="admin-control-actions">${settingSwitch(`avatars.${i}.online`,s.online===true,"Beschikbaar")} ${settingSwitch(`avatars.${i}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
- const qtypes=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`questionTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
+ const qtypes=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":k==="open"?"✍️":k==="poll"?"📊":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`questionTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  const games=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${settingSwitch(`gameTypes.${k}.online`,s.online===true,"Online")} ${settingSwitch(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  let quizPerm="";try{const all=(await get(ref(db,"quizzes"))).val()||{};const rows=[];Object.entries(all).forEach(([owner,qs])=>Object.entries(qs||{}).forEach(([id,q])=>{if(q&&typeof q==="object")rows.push({owner,id,q})}));rows.sort((a,b)=>(a.q.title||"").localeCompare(b.q.title||""));quizPerm=rows.map(x=>{const ok=quizAllowed(x.owner,x.id);return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">🌍</div><div><b>${esc(x.q.title||"Naamloze quiz")}</b><small>${esc(x.q.creatorName||x.owner)} · ${arr(x.q.questions).length} onderdelen</small></div></div>${settingSwitch(`quizAccess.${x.owner}.${x.id}`,ok,"Online toegestaan")}</div>`}).join("")||`<div class="admin-empty">Nog geen quizzen gevonden.</div>`}catch(e){quizPerm=`<div class="admin-empty">Quizzen konden niet worden geladen.</div>`}
  c.innerHTML=`<div class="beheer-intro"><span class="eyebrow">BEHEER</span><h2>Alles wat spelers kunnen gebruiken</h2><p>Nieuwe onderdelen staan standaard offline. Zet ze hier bewust online.</p></div><div class="beheer-subtabs"><button class="beheer-subtab active" data-a="beheerSub" data-sub="avatars">👤 Poppetjes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="questions">❓ Vraagtypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="games">🎮 Speltypes</button><button class="beheer-subtab" data-a="beheerSub" data-sub="quizzes">🌍 Quiztoestemming</button><button class="beheer-subtab" data-a="beheerSub" data-sub="seasons">🎄 Decoratie</button></div><div id="beheerSubPanel"></div>`;
@@ -1346,7 +1470,7 @@ act.beheerSub=async d=>{if(!ADM)return;await renderBeheer();beheerSub=d.sub;docu
 async function renderBeheerSubFresh(sub){await loadSiteConfig();const c=$("#beheerSubPanel");if(!c)return;const av=QUIZZO_AVATAR_CATALOG.avatars||[];const make=(path,val,label)=>settingSwitch(path,val,label);let html="";
  if(sub==="seasons"){html=Object.entries(window.QUIZZO_SEASONS||{}).map(([k,m])=>`<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${m.icon}</div><div><b>${esc(m.name)}</b></div></div><div class="admin-control-actions">${make(`seasons.${k}.online`,SITE_CFG.seasons?.[k]?.online===true,"Decoratie")}</div></div>`).join("");c.innerHTML=`<section class="admin-card"><div class="admin-card-head"><div><h3>Feestdagen en seizoenen</h3><p>Zet de decoratie voor iedereen aan of uit.</p></div></div><div class="admin-control-list">${html}</div></section>`;return}
  if(sub==="avatars")html=av.map((x,i)=>{const s=SITE_CFG.avatars?.[i]||{};return `<div class="admin-control-card"><div class="admin-control-main">${avatarMarkup({avatar:i},64)}<div><b>${i+1}. ${esc(x.name||AVATAR_NAMES[i]||"Avatar")}</b><small>${s.online===true?"Beschikbaar voor spelers":"Niet beschikbaar voor spelers"}</small></div></div><div class="admin-control-actions">${make(`avatars.${i}.online`,s.online===true,"Beschikbaar")} ${make(`avatars.${i}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
- if(sub==="questions")html=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`questionTypes.${k}.online`,s.online===true,"Online")} ${make(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
+ if(sub==="questions")html=Object.entries(qtypeMeta).map(([k,m])=>{const s=SITE_CFG.questionTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="quiz"?"▲":k==="tf"?"✓✕":k==="dia"?"🖼️":k==="typing"?"⌨️":k==="aanduider"?"🎯":k==="open"?"✍️":k==="poll"?"📊":"↔️"}</div><div><b>${m[0]}${s.new===true?'<span class="admin-new-badge">NIEUW</span>':""}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`questionTypes.${k}.online`,s.online===true,"Online")} ${make(`questionTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="games")html=Object.entries(gameMeta).map(([k,m])=>{const s=SITE_CFG.gameTypes?.[k]||{};return `<div class="admin-control-card"><div class="admin-control-main"><div class="admin-control-icon">${k==="solo"?"👤":"🎮"}</div><div><b>${m[0]}</b><small>${m[1]}</small></div></div><div class="admin-control-actions">${make(`gameTypes.${k}.online`,s.online===true,"Online")} ${make(`gameTypes.${k}.new`,s.new===true,"Nieuw-badge")}</div></div>`}).join("");
  if(sub==="quizzes"){const all=(await get(ref(db,"quizzes"))).val()||{};const rows=[];Object.entries(all).forEach(([owner,qs])=>Object.entries(qs||{}).forEach(([id,q])=>q&&typeof q==="object"&&rows.push({owner,id,q})));html=rows.map(x=>make(`quizAccess.${x.owner}.${x.id}`,quizAllowed(x.owner,x.id),"Online toegestaan").replace('<button','<div class="admin-perm-wrap"><div><b>'+esc(x.q.title||"Naamloze quiz")+'</b><small>'+esc(x.q.creatorName||x.owner)+'</small></div><button')).map(x=>x+'</div>').join("")||`<div class="admin-empty">Nog geen quizzen.</div>`}
  const title=sub==="avatars"?"Poppetjes":sub==="questions"?"Vraagtypes":sub==="games"?"Speltypes":"Toestemming per quiz";c.innerHTML=`<section class="admin-card"><div class="admin-card-head"><div><h3>${title}</h3><p>${sub==="avatars"?"Per personage online/offline en Nieuw-badge.":sub==="questions"?"Zet vraagtypes online en beheer hun Nieuw-badge.":sub==="games"?"Zet speltypes online en beheer hun Nieuw-badge.":"Blokkeer of geef toestemming om een quiz online te zetten."}</p></div></div><div class="admin-control-list">${html}</div></section>`}
