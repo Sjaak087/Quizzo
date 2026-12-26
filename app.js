@@ -1,6 +1,6 @@
 /* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
-import {db, ref, get, set, update, remove, push, onValue, serverTimestamp} from "./firebase.js";
-const QUIZZO_BUILD_VERSION=137;
+import {db, ref, get, set, update, remove, push, onValue, serverTimestamp, connect, disconnect} from "./firebase.js?v=139";
+const QUIZZO_BUILD_VERSION=139;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -166,8 +166,10 @@ function ensureThemeScene(){
  }
  return scene;
 }
+let appliedTheme="";
 function applyTheme(t){
  const id=safeTheme(t);
+ if(id===appliedTheme)return;appliedTheme=id;
  document.body.classList.remove(...themeIds.map(x=>"theme-"+x));
  document.body.classList.toggle("has-theme-scene",id!=="classic");
  document.body.classList.add("theme-"+id);
@@ -1228,10 +1230,13 @@ function tick(){
  if(el)el.textContent=Math.max(0,Math.ceil(ms/1000));
  const b=$("#tb");setTimerBar(b,ms/(q.time*1000));
  const everyoneAnswered=P().length>0&&P().every(player=>!!ANS()[player.id]);const allFinished=q.type==="open"?false:everyoneAnswered;if(HOST&&(ms<=0||allFinished))reveal()}
-async function reveal(){if(busy)return;busy=true;
+async function reveal(){if(busy||G?.state!=="question")return;busy=true;
  try{
- const q=QS()[G.q];
- const ans=(await get(ref(db,`games/${CODE}/answers/${G.q}`))).val()||{},u={state:"reveal"};
+ const code=CODE,qi=G.q,q=QS()[qi],local=ANS();
+ // Bij een trage verbinding niet blijven hangen: na 2,5 s de al ontvangen antwoorden gebruiken.
+ const fresh=await Promise.race([get(ref(db,`games/${code}/answers/${qi}`)).then(s=>s.val()||{}).catch(()=>null),new Promise(r=>setTimeout(r,2500,null))]);
+ if(CODE!==code||G?.state!=="question"||G.q!==qi)return;
+ const ans=fresh||local,u={state:"reveal"};
  P().forEach(p=>{
   const a=ans[p.id];
   const submitted=q.type==="open"?Object.values(a?.responses||{}).some(response=>response&&String(response.v??"").trim()&&Number(response.t)<=end()+1500):!!a&&Number(a.t)<=end()+1500;
@@ -1274,7 +1279,9 @@ const startQuestion=(ni)=>{
   ?update(ref(db,"games/"+CODE),{state:"slide",q:ni,countdownStartedAt:null,startedAt:serverTimestamp()})
   :update(ref(db,"games/"+CODE),{state:"countdown",q:ni,countdownStartedAt:serverTimestamp(),startedAt:null});
 };
+let lastNext=0;
 act.next=()=>{
+ if(!G||Date.now()-lastNext<700)return;lastNext=Date.now();
  if(G.state==="question"){if(!HOST)return;return reveal()}
  if(G.state==="slide"){
   const q=QS()[G.q],last=G.q+1>=QS().length;
@@ -1377,8 +1384,26 @@ function opinionHostQuestionView(q){
 }
 
 function paint(){
+ try{paintView()}catch(e){lastKey="";console.error(e);toast("Scherm kon niet worden bijgewerkt: "+em(e))}
+}
+function paintView(){
  applyTheme(G?.quiz?.theme||"classic");
- const avatarKey=P().map(p=>`${p.id}:${p.avatar}`).join("|");const questionForKey=G.state==="lobby"?null:QS()[G.q];const answerState=G.answers?.[G.q]||{};const answerKey=questionForKey?.type==="open"?(HOST?Object.values(answerState).reduce((sum,entry)=>sum+Object.keys(entry?.responses||{}).length,0):Object.keys(answerState[playerId()]?.responses||{}).length):HOST?Object.keys(ANS()).length:ANS()[playerId()]?1:0;const key=[G.state,G.q,P().length,avatarKey,answerKey].join();if(key==lastKey)return;
+ const questionForKey=G.state==="lobby"?null:QS()[G.q];const liveHost=HOST&&G.mode!=="solo";
+ const parts=[CODE,G.state,G.q];
+ if(G.state==="lobby")parts.push(P().map(p=>`${p.id}:${p.name}:${p.avatar}`).join("|"),G.players?.[playerId()]?"in":"");
+ else if(G.state==="question"&&!liveHost)parts.push(questionForKey?.type==="open"?Object.keys(G.answers?.[G.q]?.[playerId()]?.responses||{}).length:ANS()[playerId()]?1:0);
+ else if(G.state==="board"&&!liveHost)parts.push(G.players?.[playerId()]?.score||0);
+ const key=parts.join();
+ if(key===lastKey){
+  // Tijdens de vraag alleen de tellers bijwerken, zodat audio, kaart en animaties doorlopen.
+  if(liveHost&&G.state==="question"){
+   const counts=A.querySelectorAll(".host-answer-count b");
+   if(counts.length===2){counts[0].textContent=Object.keys(ANS()).length;counts[1].textContent=P().length}
+   const live=A.querySelector(".opinion-live-panel");
+   if(live)live.outerHTML=opinionHostQuestionView(questionForKey);
+  }
+  return;
+ }
  const prevState=lastPaintState,prevScores={...scoreSnapshot},prevRanks={...rankSnapshot};
  lastKey=key;lastPaintState=G.state;
  const currentScores=currentScoreMap();
@@ -1409,7 +1434,7 @@ function paint(){
    <div class="slider-reveal-summary"><b>${goodPlayers.length}</b> goed binnen range · <b>${exactPlayers.length}</b> exact · <b>${players.length}</b> antwoord${players.length===1?"":"en"}</div>
    <div class="slider-reveal-list">${playerRows||`<div class="slider-reveal-empty">Nog geen geldige antwoorden.</div>`}</div>
   </div>`;
- }if(q.type==="typing"){const answered=Object.values(ANS()).filter(a=>a?.v!=null).length;return `<div class="typing-host-panel"><div class="typing-host-icon">⌨️</div><div><h2>${rev?"Goede antwoorden":"Typen"}</h2><p>${rev?q.a.filter(x=>x.trim()).map(x=>`<span class="accepted-chip">${esc(x)}</span>`).join(""):`Spelers typen zelf een woord of zin.`}</p><small>${answered} antwoord${answered===1?"":"en"}</small></div></div>`;}return q.a.map((t,i)=>{const correct=q.multiSelect?correctIndicesOf(q).includes(i):i==q.correct;const n=Object.values(ANS()).filter(a=>Array.isArray(a?.c)?a.c.map(Number).includes(i):Number(a?.c)===i).length;return `<div class="ans ${cols(q)[i]} ${rev&&(q.multiSelect?!correct:i!=q.correct)?"dim":""}><span>${rev&&correct?"✓":syms(q)[i]}</span><em>${esc(t)}</em>${rev?`<span class="n">${n}</span>`:""}</div>`}).join("")};
+ }if(q.type==="typing"){const answered=Object.values(ANS()).filter(a=>a?.v!=null).length;return `<div class="typing-host-panel"><div class="typing-host-icon">⌨️</div><div><h2>${rev?"Goede antwoorden":"Typen"}</h2><p>${rev?q.a.filter(x=>x.trim()).map(x=>`<span class="accepted-chip">${esc(x)}</span>`).join(""):`Spelers typen zelf een woord of zin.`}</p><small>${answered} antwoord${answered===1?"":"en"}</small></div></div>`;}return q.a.map((t,i)=>{const correct=q.multiSelect?correctIndicesOf(q).includes(i):i==q.correct;const n=Object.values(ANS()).filter(a=>Array.isArray(a?.c)?a.c.map(Number).includes(i):Number(a?.c)===i).length;return `<div class="ans ${cols(q)[i]} ${rev&&(q.multiSelect?!correct:i!=q.correct)?"dim":""}" style="${answerInlineStyle(cols(q)[i])}"><span>${rev&&correct?"✓":syms(q)[i]}</span><em>${esc(t)}</em>${rev?`<span class="n">${n}</span>`:""}</div>`}).join("")};
  const hostMediaView=question=>{const media=question?.media||{},parts=[];if(media.image?.data)parts.push(`<figure class="host-media-image"><img src="${esc(media.image.data)}" alt="${esc(media.image.name||"Afbeelding bij de vraag")}"></figure>`);if(media.audio?.data)parts.push(`<div class="host-media-audio"><div class="host-media-audio-title">🎵 ${esc(media.audio.name||"Audio bij de vraag")}</div><audio controls preload="metadata" src="${esc(media.audio.data)}"></audio></div>`);return parts.length?`<section class="host-question-media">${parts.join("")}</section>`:""};
  const questionTypeCaption=()=>q.type==="puzzle"?"🧩 PUZZELVRAAG":q.multiSelect?(q.selectionMode==="any"?"☑️ MEERDERE GOEDE ANTWOORDEN":"☑️ ALLE JUISTE ANTWOORDEN"):q.type==="aanduider"?"🎯 AANDUIDER":q.type==="open"?"✍️ OPEN VRAAG":q.type==="poll"?"📊 POLL":q.type==="tf"?"✓✕ WAAR OF NIET WAAR":q.type==="dia"?"🖼️ DIA":q.type==="typing"?"⌨️ TYPEN":q.type==="slider"?"↔️ SCHUIFREGELAAR":"▲ QUIZVRAAG";
  const countdownInstruction=()=>q.type==="puzzle"?`Zet alle ${q.a.length} onderdelen in de juiste volgorde.`:q.multiSelect?(q.selectionMode==="any"?"Er zijn meerdere goede antwoorden. Kies één antwoord; één goede keuze levert alle punten op.":"Selecteer alle juiste antwoorden en druk op Indienen. Je kunt deelpunten verdienen."):"";
@@ -1695,7 +1720,8 @@ document.addEventListener("click",e=>{
   dispatchAction(el,e);
 });
 
-window.addEventListener("beforeunload",()=>{if(HOST&&CODE){try{remove(ref(db,"games/"+CODE))}catch(_){}}});
+window.addEventListener("beforeunload",e=>{if(HOST&&CODE){e.preventDefault();e.returnValue=""}});
+window.addEventListener("pagehide",()=>{if(HOST&&CODE){try{remove(ref(db,"games/"+CODE))}catch(_){}}});
 
 document.addEventListener("keydown",e=>{
   if((e.key==="Enter"||e.key===" ") && e.target.matches?.('[role="button"][data-a]')){
@@ -1714,6 +1740,15 @@ try{
 
 // Decoratie direct bijwerken zodra de beheerder iets aan- of uitzet.
 try{onValue(ref(db,"siteSettings/seasons"),snap=>window.quizzoDecorate?.(snap.val()||{}))}catch(_){}
+
+// Spaar Firebase-verbindingen (gratis plan: max. 100 tegelijk). Buiten een spel wordt de
+// verbinding verbroken na 30 s op de achtergrond of 5 min zonder activiteit. Tijdens een spel nooit.
+let idleTimer=null;
+const armIdle=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(!CODE)disconnect()},document.hidden?30000:300000)};
+const wake=()=>{connect();armIdle()};
+["pointerdown","keydown","input","touchstart","focus"].forEach(n=>window.addEventListener(n,wake,true));
+document.addEventListener("visibilitychange",()=>document.hidden?armIdle():wake());
+armIdle();
 
 // Start only after every action handler has been registered.
 queueMicrotask(async()=>{
