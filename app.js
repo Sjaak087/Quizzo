@@ -1,6 +1,6 @@
 /* QUIZZO V81: added map-based Aanduider question type and question intro type captions. */
 import {db, ref, get, set, update, remove, push, onValue, serverTimestamp, connect, disconnect} from "./firebase.js?v=139";
-const QUIZZO_BUILD_VERSION=139;
+const QUIZZO_BUILD_VERSION=141;
 
 // Controleert bij het starten of GitHub Pages al een nieuwere Quizzo-versie aanbiedt.
 // De live index.html wordt zonder browsercache opgehaald. Bij een hogere versie wordt
@@ -1267,7 +1267,8 @@ async function reveal(){if(busy||G?.state!=="question")return;busy=true;
   u[`players/${p.id}/multiRequired`]=q.multiSelect&&q.selectionMode!=="any"?requiredSelectionCount(q):0;
   u[`players/${p.id}/puzzleAnswered`]=!!puzzleSubmitted;
   u[`players/${p.id}/puzzlePerfect`]=!!puzzleGood;
-  u[`players/${p.id}/score`]=(p.score||0)+earned
+  u[`players/${p.id}/score`]=(p.score||0)+earned;
+  if(q.type!=="open"&&q.type!=="poll"){const streak=ok?(p.streak||0)+1:0;u[`players/${p.id}/streak`]=streak;u[`players/${p.id}/bestStreak`]=Math.max(p.bestStreak||0,streak)}
  });
  await update(ref(db,"games/"+CODE),u)
  }catch(e){toast(em(e))}finally{busy=false}}
@@ -1320,10 +1321,18 @@ function animateLeaderboard(){
  });
  document.querySelectorAll(".rank-up").forEach((el,i)=>{el.classList.remove("rank-up");void el.offsetWidth;el.classList.add("rank-up")});
 }
+const streakTag=p=>(p?.streak||0)>=2?`<span class="streak-tag">🔥 ${p.streak}</span>`:"";
+const myStreak=p=>{const n=p?.streak||0;return n?`<div class="streak-badge${n>=3?" hot":""}">🔥 Reeks: <b>${n}</b> goed op rij</div>`:`<div class="streak-badge off">Reeks: 0. Volgende keer raak!</div>`};
+// Langste reeks van alle spelers (niet alleen de top 5). Bij gelijke stand worden ze allemaal genoemd.
+function streakShout(field="streak"){
+ const players=P(),max=Math.max(0,...players.map(p=>p[field]||0));if(max<2)return"";
+ const top=players.filter(p=>(p[field]||0)===max);
+ return `<div class="streak-shout"><span class="streak-flame">🔥</span><div><small>${field==="streak"?"Langste reeks nu":"Langste reeks van de quiz"}</small><strong>${top.map(p=>esc(p.name)).join(" & ")}</strong></div><span class="streak-count"><b>${max}</b>op rij</span></div>`;
+}
 function boardRows(list){
  const from=boardAnim?.from||{};
  return list.map((p,i)=>{const rank=i+1,prevRank=boardAnim?.ranks?.[p.id]||rank,delta=prevRank-rank,cls=delta>0?" rank-moved-up":"";
-  const mood=delta>0?"rankup":delta<0?"overtaken":"";return `<div class="row lb-row${cls}"><span class="lb-name"><b class="lb-rank">${rank}</b>${avatarMarkup(p,40,mood)}<b>${esc(p.name)}</b>${delta>0?`<span class="rank-up">↑ ${delta}</span>`:delta<0?`<span class="rank-down">↓ ${Math.abs(delta)}</span>`:""}</span><span class="lb-score" data-from="${from[p.id]??p.score??0}" data-to="${p.score||0}">${from[p.id]??p.score??0}</span></div>`}).join("")}
+  const mood=delta>0?"rankup":delta<0?"overtaken":"";return `<div class="row lb-row${cls}"><span class="lb-name"><b class="lb-rank">${rank}</b>${avatarMarkup(p,40,mood)}<b>${esc(p.name)}</b>${streakTag(p)}${delta>0?`<span class="rank-up">↑ ${delta}</span>`:delta<0?`<span class="rank-down">↓ ${Math.abs(delta)}</span>`:""}</span><span class="lb-score" data-from="${from[p.id]??p.score??0}" data-to="${p.score||0}">${from[p.id]??p.score??0}</span></div>`}).join("")}
 
 
 function opinionOpenEntries(){
@@ -1384,7 +1393,13 @@ function opinionHostQuestionView(q){
 }
 
 function paint(){
- try{paintView()}catch(e){lastKey="";console.error(e);toast("Scherm kon niet worden bijgewerkt: "+em(e))}
+ try{paintView();announceScene()}catch(e){lastKey="";console.error(e);toast("Scherm kon niet worden bijgewerkt: "+em(e))}
+}
+let lastScene="";
+function announceScene(){
+ const scene=G?.state?`${CODE}|${G.state}|${G.q}`:"";if(scene===lastScene)return;lastScene=scene;
+ const me=G?.players?.[playerId()];
+ window.dispatchEvent(new CustomEvent("quizzo:scene",{detail:{state:G?.state||"",host:!!HOST,won:!!(me&&me.earnedPoints>0&&(!HOST||G.mode==="solo"))}}));
 }
 function paintView(){
  applyTheme(G?.quiz?.theme||"classic");
@@ -1449,7 +1464,7 @@ function paintView(){
   const title=aanduiderResult?(me?.ok?"Goed aangewezen!":hasAnswer?"Buiten het doelgebied":"Geen locatie gekozen"):puzzleResult?(exact?"Perfecte volgorde!":hasAnswer?"Niet de juiste volgorde":"Geen volgorde ingediend"):multiResult?(exact?"Alles goed!":Number(me?.earnedPoints||0)>0?"Deels goed!":"Helaas!"):sliderResult?(inRange?(exact?"Exact goed!":"Goed binnen de range!"):hasAnswer?"Buiten de range":"Geen antwoord"):(me?.ok?"Goed gedaan!":"Helaas!");
   const icon=hasAnswer?(inRange?"✓":"✕"):"✕";
   const points=Number(me?.earnedPoints||0)>0?`+${me?.earnedPoints} punten`:"Geen punten";
-  return `<div class="full ${tone} phone-result"><div class="stage"><div class="phone-result-avatar">${avatarMarkup(me,100,exact?"happy":hasAnswer?"thinking":"sad")}</div><div class="result-icon">${icon}</div><div class="big-msg">${title}</div><div class="result-points">${points}</div>${multiResult&&hasAnswer?`<p class="slider-result-detail">${exact?"Je hebt alle juiste antwoorden geselecteerd.":"Je hebt een deel van de punten verdiend."}</p>`:puzzleResult&&hasAnswer?`<p class="slider-result-detail">${exact?"Alle onderdelen stonden in de juiste volgorde.":"De volledige volgorde moet precies kloppen."}</p>`:aanduiderResult?`<p class="slider-result-detail">${me?.ok?"Je marker stond binnen de groene grens.":hasAnswer?"Je marker stond buiten de groene grens.":"Je hebt geen locatie verstuurd."}</p>`:sliderResult&&hasAnswer?`<p class="slider-result-detail">Jouw antwoord: <b>${esc(String(me?.sliderValue))}</b> · Juiste antwoord: <b>${esc(String(sliderCorrectValue(q)))}</b> · Goede range: <b>${esc(String(sliderRange(q).min))} t/m ${esc(String(sliderRange(q).max))}</b></p>`:""}<p>Totaal: ${me?.score||0} punten</p>${buttonLabel?`<button class="btn b result-next" data-a="next">${buttonLabel}</button>`:""}</div></div>`;
+  return `<div class="full ${tone} phone-result"><div class="stage"><div class="phone-result-avatar">${avatarMarkup(me,100,exact?"happy":hasAnswer?"thinking":"sad")}</div><div class="result-icon">${icon}</div><div class="big-msg">${title}</div><div class="result-points">${points}</div>${myStreak(me)}${multiResult&&hasAnswer?`<p class="slider-result-detail">${exact?"Je hebt alle juiste antwoorden geselecteerd.":"Je hebt een deel van de punten verdiend."}</p>`:puzzleResult&&hasAnswer?`<p class="slider-result-detail">${exact?"Alle onderdelen stonden in de juiste volgorde.":"De volledige volgorde moet precies kloppen."}</p>`:aanduiderResult?`<p class="slider-result-detail">${me?.ok?"Je marker stond binnen de groene grens.":hasAnswer?"Je marker stond buiten de groene grens.":"Je hebt geen locatie verstuurd."}</p>`:sliderResult&&hasAnswer?`<p class="slider-result-detail">Jouw antwoord: <b>${esc(String(me?.sliderValue))}</b> · Juiste antwoord: <b>${esc(String(sliderCorrectValue(q)))}</b> · Goede range: <b>${esc(String(sliderRange(q).min))} t/m ${esc(String(sliderRange(q).max))}</b></p>`:""}<p>Totaal: ${me?.score||0} punten</p>${buttonLabel?`<button class="btn b result-next" data-a="next">${buttonLabel}</button>`:""}</div></div>`;
  };
  let h="";
  if(HOST&&!SOLO){
@@ -1471,20 +1486,20 @@ function paintView(){
    }else if(q.type==="slider"){
     h=`<div class="stage slider-reveal-stage">${tiles("",true)}<button class="btn b slider-next" data-a="next">Volgende</button></div>`;
    }else{
-    h=`<div class="stage"><div class="qhead">${esc(q.text)}</div>${hostMediaView(q)}<div class="agrid big ${q.type=='tf'?"tf":""}">${tiles("",true)}</div><div class="two"><div><h3>Goed ✓</h3>${ps.filter(p=>p.ok).map(p=>`${avatarMarkup(p,30,"happy")} ${esc(p.name)}`).join(" · ")||"Niemand"}</div><div><h3>Fout ✗</h3>${ps.filter(p=>!p.ok).map(p=>`${avatarMarkup(p,30,"sad")} ${esc(p.name)}`).join(" · ")||"Niemand"}</div></div><button class="btn b" data-a="next">Volgende</button></div>`;
+    h=`<div class="stage"><div class="qhead">${esc(q.text)}</div>${hostMediaView(q)}<div class="agrid big ${q.type=='tf'?"tf":""}">${tiles("",true)}</div><div class="two"><div><h3>Goed ✓</h3>${ps.filter(p=>p.ok).map(p=>`${avatarMarkup(p,30,"happy")} ${esc(p.name)} ${streakTag(p)}`).join(" · ")||"Niemand"}</div><div><h3>Fout ✗</h3>${ps.filter(p=>!p.ok).map(p=>`${avatarMarkup(p,30,"sad")} ${esc(p.name)} ${streakTag(p)}`).join(" · ")||"Niemand"}</div></div><button class="btn b" data-a="next">Volgende</button></div>`;
    }
   }
-  else if(G.state=="board")h=`<div class="stage leaderboard"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}<button class="btn b" data-a="next">Volgende vraag</button></div>`;
-  else{const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><button class="btn r" data-a="close">Quiz afsluiten</button></div>`}
+  else if(G.state=="board")h=`<div class="stage leaderboard"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}${streakShout()}<button class="btn b" data-a="next">Volgende vraag</button></div>`;
+  else{const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div>${streakShout("bestStreak")}<button class="btn r" data-a="close">Quiz afsluiten</button></div>`}
  }else{
   if(G.state=="lobby")h=`<div class="center"><div class="game-avatar-large">${avatarMarkup(me,104)}</div><div class="big-msg">Je zit erin, ${esc(me?.name)}!</div><p>Wachten tot de host het spel start</p><button class="btn w" data-a="customizeAvatar">🎨 Avatar aanpassen</button></div>`;
   else if(G.state=="countdown")h=countdown(true);
   else if(G.state=="slide")h=slideView();
   else if(G.state==="question")h=q.type==="open"?openOpinionPlayerView(q):q.type==="poll"?pollOpinionPlayerView(q):q.type==="puzzle"?(ANS()[playerId()]?`<div class="center"><div class="big-msg">Volgorde ingediend</div>Wachten op de uitslag...</div>`:puzzlePlayerView(q)):(q.multiSelect&&q.selectionMode!=="any")?(ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord ingediend</div>Wachten op de uitslag...</div>`:multiSelectPlayerView(q)):ANS()[playerId()]?`<div class="center"><div class="big-msg">Antwoord verstuurd</div>Wachten op de uitslag...</div>`:q.type==="aanduider"?`<div class="stage answer-screen aanduider-player"><div class="typing-question"><div class="typing-kicker">🎯 AANDUIDER</div><h1>${esc(q.text)}</h1><p>Tik op de kaart om jouw locatie aan te wijzen. Je kunt de marker verplaatsen totdat je je antwoord verstuurt.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Wijs de juiste plek aan</div></div><div class="tbar"><div id="tb"></div></div><div id="aanduiderPlayerMap" class="aanduider-map game-map player-map"></div><p id="aanduiderSelectionHint" class="aanduider-selection-hint">Tik op de kaart om een locatie te kiezen.</p><button class="btn g aanduider-submit" id="aanduiderSubmit" data-a="aanduiderSubmit" disabled>📍 Locatie vastleggen</button></div>`:q.type==="slider"?`<div class="stage answer-screen slider-player"><div class="typing-question"><div class="typing-kicker">↔️ SCHUIFREGELAAR</div><h1>${esc(q.text)}</h1><p>Schuif de marker naar jouw beste schatting en verstuur daarna je antwoord.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Kies je waarde</div></div><div class="tbar"><div id="tb"></div></div><div class="slider-play-wrap"><div class="slider-play-value-wrap"><span class="slider-play-value" id="sliderPlayValue">${esc(String(sliderValue(q,Math.floor(Math.max(0,sliderInfo(q).count-1)/2))))}</span></div><input id="sliderInput" class="slider-play" type="range" min="0" max="${Math.max(0,sliderInfo(q).count-1)}" step="1" value="${Math.floor(Math.max(0,sliderInfo(q).count-1)/2)}" aria-label="Kies je antwoord"><div class="slider-range-labels"><span>${esc(String(sliderValue(q,0)))}</span><span>${esc(String(sliderValue(q,sliderInfo(q).count-1)))}</span></div><div class="slider-play-hint">Gebruik ook de pijltjestoetsen voor kleine stapjes.</div><button class="btn g slider-submit" data-a="sliderSubmit">Antwoord versturen</button></div></div>`:q.type==="typing"?`<div class="stage answer-screen typing-player"><div class="typing-question"><div class="typing-kicker">⌨️ TYPEN</div><h1>${esc(q.text)}</h1><p>Typ het antwoord zo goed mogelijk.</p></div><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">Typ je antwoord</div></div><div class="tbar"><div id="tb"></div></div><form id="typingForm" class="typing-form"><input id="typingInput" autocomplete="off" maxlength="160" placeholder="Typ hier je antwoord..." autofocus><button class="btn g typing-submit" type="submit">Antwoord versturen</button></form><p class="typing-note">Hoofdletters en leestekens maken niet uit.</p></div>`:`<div class="stage answer-screen"><div class="hbar"><div class="tcirc" id="tm"></div><div class="answer-label">${SOLO?"Kies je antwoord":"Kijk naar de host zijn scherm"}</div></div><div class="tbar"><div id="tb"></div></div><div class="agrid big ${q.type=='tf'?"tf":""}">${q.a.map((t,i)=>`<button class="ans ${cols(q)[i]}" style="${answerInlineStyle(cols(q)[i])}" data-a="ans" data-i="${i}"><span>${syms(q)[i]}</span><em>${esc(t)}</em></button>`).join("")}</div></div>`;
   else if(G.state=="reveal")h=(q.type==="open"||q.type==="poll")?opinionRevealView(q,false,SOLO?(G.q+1<QS().length?"Volgende vraag":"Podium bekijken"):""):phoneSuccess(SOLO?(G.q+1<QS().length?(q.leaderboard===false?"Volgende vraag":"Naar tussenstand"):"Podium bekijken"):"");
-  else if(G.state=="board")h=SOLO?`<div class="center leaderboard solo-board"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}<button class="btn b" data-a="next">Volgende vraag</button></div>`:`<div class="center"><div class="big-msg">Plek ${rank}</div><div>${me?.score||0} punten</div></div>`;
-  else if(SOLO){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><button class="btn r" data-a="close">Terug naar mijn quizzen</button></div>`;}
-  else if(G.state==="end"){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div><p>Wachten tot de host de quiz afsluit...</p></div>`;}
+  else if(G.state=="board")h=SOLO?`<div class="center leaderboard solo-board"><h1>Tussenstand</h1>${boardRows(sorted().slice(0,5))}${streakShout()}<button class="btn b" data-a="next">Volgende vraag</button></div>`:`<div class="center"><div class="big-msg">Plek ${rank}</div><div>${me?.score||0} punten</div>${myStreak(me)}${streakShout()}</div>`;
+  else if(SOLO){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div>${streakShout("bestStreak")}<button class="btn r" data-a="close">Terug naar mijn quizzen</button></div>`;}
+  else if(G.state==="end"){const t=sorted().slice(0,3);h=`<div class="stage"><h1>Podium 🏆</h1><div class="pod">${[1,0,2].map(i=>t[i]?`<div class="pl"><div class="pn pod-player pod-player-${i+1}" style="--pod-player-delay:${["2s","2.8s","1.2s"][i]}">${avatarMarkup(t[i],72)}<b>${esc(t[i].name)}</b><small>${t[i].score||0}</small></div><div class="blk p${i+1}">${i+1}</div></div>`:"").join("")}</div>${streakShout("bestStreak")}<p>Wachten tot de host de quiz afsluit...</p></div>`;}
   else h=`<div class="center"><div class="big-msg">${rank<=3?["🥇","🥈","🥉"][rank-1]:""} Plek ${rank}</div><div>${me?.score||0} punten</div><p>Wachten tot de host afsluit...</p></div>`}
  A.innerHTML=h;
  if(HOST&&SOLO&&G.state==="question"&&q){const media=hostMediaView(q),stage=A.querySelector(".stage");if(media&&stage)stage.insertAdjacentHTML("afterbegin",media)}
